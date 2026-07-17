@@ -1,0 +1,11 @@
+{
+  "name": "romfix-visuals",
+  "version": "2.3.0",
+  "private": true,
+  "description": "Romfix sterkteberekening — interactieve laagopbouw en stijfheid",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "deploy": "vercel --prod"
+  }
+}
