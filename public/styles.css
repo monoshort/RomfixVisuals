@@ -752,8 +752,160 @@ h1 span { color: var(--green); }
 .visual-layer--fund { background: #64748b; }
 .visual-layer--ogv { background: #d97706; }
 .visual-layer--grond { background: #b45309; }
-.visual-layer--gewap { background: var(--green); }
-.visual-layer--ongew { background: #cbd5e1; color: #475569; text-shadow: none; }
+/* --- Segment types in profiel (hoog contrast) --- */
+button.visual-layer.visual-layer--wapening,
+button.visual-layer.visual-layer--gewap,
+.visual-layer.visual-layer--wapening,
+.visual-layer.visual-layer--gewap {
+  background-color: #4d7c0f !important;
+  background-image: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 4px,
+      rgba(255, 255, 255, 0.22) 4px,
+      rgba(255, 255, 255, 0.22) 5px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      transparent,
+      transparent 4px,
+      rgba(255, 255, 255, 0.18) 4px,
+      rgba(255, 255, 255, 0.18) 5px
+    ),
+    linear-gradient(180deg, #65a30d 0%, #4d7c0f 55%, #3f6212 100%) !important;
+  color: #fff !important;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.35);
+  position: relative;
+  overflow: hidden;
+  min-height: 32px;
+}
+button.visual-layer.visual-layer--oh-gew,
+.visual-layer.visual-layer--oh-gew {
+  background-color: #d97706 !important;
+  background-image: repeating-linear-gradient(
+      -40deg,
+      transparent,
+      transparent 6px,
+      rgba(255, 255, 255, 0.35) 6px,
+      rgba(255, 255, 255, 0.35) 9px
+    ),
+    linear-gradient(180deg, #fbbf24 0%, #f59e0b 45%, #d97706 100%) !important;
+  color: #1c1917 !important;
+  text-shadow: none;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.5);
+  position: relative;
+  overflow: hidden;
+  min-height: 32px;
+}
+button.visual-layer.visual-layer--oh-ongew,
+.visual-layer.visual-layer--oh-ongew {
+  background-color: #64748b !important;
+  background-image: repeating-linear-gradient(
+      45deg,
+      transparent,
+      transparent 5px,
+      rgba(220, 38, 38, 0.55) 5px,
+      rgba(220, 38, 38, 0.55) 8px
+    ),
+    linear-gradient(180deg, #cbd5e1 0%, #94a3b8 100%) !important;
+  color: #0f172a !important;
+  text-shadow: none;
+  box-shadow: inset 0 0 0 2px #dc2626;
+  position: relative;
+  overflow: hidden;
+  min-height: 32px;
+}
+button.visual-layer.visual-layer--ongew,
+.visual-layer.visual-layer--ongew {
+  background-color: #cbd5e1 !important;
+  background-image: none !important;
+  color: #334155 !important;
+  text-shadow: none;
+  min-height: 28px;
+}
+.visual-layer--wapening .visual-layer__name,
+.visual-layer--gewap .visual-layer__name,
+.visual-layer--oh-gew .visual-layer__name,
+.visual-layer--oh-ongew .visual-layer__name,
+.visual-layer--wapening .visual-layer__vals,
+.visual-layer--gewap .visual-layer__vals,
+.visual-layer--oh-gew .visual-layer__vals,
+.visual-layer--oh-ongew .visual-layer__vals {
+  font-weight: 700;
+  position: relative;
+  z-index: 1;
+}
+.visual-layer__pattern {
+  display: none; /* pattern zit nu in background-image */
+}
+.visual-seg-badge {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.08rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+  line-height: 1.2;
+}
+.visual-seg-badge--wap {
+  background: #14532d;
+  color: #fff;
+}
+.visual-seg-badge--oh-gew {
+  background: #78350f;
+  color: #fff;
+}
+.visual-seg-badge--oh-ongew {
+  background: #b91c1c;
+  color: #fff;
+}
+.visual-stack--wap-on {
+  outline: 2px solid rgba(77, 124, 15, 0.55);
+  outline-offset: 1px;
+  border-radius: 8px;
+}
+
+/* Legenda onder profiel-kolom (optioneel via JS) */
+.visual-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.75rem;
+  margin-top: 0.55rem;
+  padding: 0 0.15rem;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.visual-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.visual-legend__swatch {
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 3px;
+  flex-shrink: 0;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,0.12);
+}
+.visual-legend__swatch--wap {
+  background: var(--green);
+  background-image:
+    repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(255,255,255,0.35) 2px, rgba(255,255,255,0.35) 3px);
+}
+.visual-legend__swatch--oh-gew {
+  background: #f59e0b;
+  background-image: repeating-linear-gradient(-35deg, transparent, transparent 3px, rgba(255,255,255,0.4) 3px, rgba(255,255,255,0.4) 5px);
+}
+.visual-legend__swatch--oh-ongew {
+  background: #94a3b8;
+  background-image: repeating-linear-gradient(45deg, transparent, transparent 2px, rgba(220,38,38,0.45) 2px, rgba(220,38,38,0.45) 4px);
+}
+.visual-legend__swatch--ongew {
+  background: #cbd5e1;
+}
 
 .visual-stack .visual-layer {
   border-radius: 0;
@@ -1886,4 +2038,106 @@ body {
   .visual-layer:active {
     filter: brightness(1.08);
   }
+}
+
+/* Ultra-visible left stripe markers */
+button.visual-layer.visual-layer--wapening::before,
+button.visual-layer.visual-layer--gewap::before,
+button.visual-layer.visual-layer--oh-gew::before,
+button.visual-layer.visual-layer--oh-ongew::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  z-index: 2;
+}
+button.visual-layer.visual-layer--wapening::before,
+button.visual-layer.visual-layer--gewap::before { background: #14532d; }
+button.visual-layer.visual-layer--oh-gew::before { background: #9a3412; }
+button.visual-layer.visual-layer--oh-ongew::before { background: #b91c1c; }
+
+
+/* === Branch visual: dwarsdoorsnede op schaal === */
+.cutaway-wrap {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid #e2e8f0;
+}
+.cutaway-head {
+  margin-bottom: 0.65rem;
+}
+.cutaway-head__title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--navy, #1b2a4a);
+}
+.cutaway-head__sub {
+  margin: 0.2rem 0 0;
+  font-size: 0.82rem;
+  color: var(--muted, #64748b);
+}
+.cutaway-head__sub code {
+  font-size: 0.78rem;
+  background: #f1f5f9;
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+}
+.cutaway-root {
+  background: linear-gradient(180deg, #f8fafc 0%, #fff 40%);
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 0.5rem 0.35rem 0.75rem;
+  overflow-x: auto;
+}
+.cutaway-empty {
+  margin: 0;
+  padding: 1.25rem;
+  color: #64748b;
+  font-size: 0.92rem;
+}
+.cutaway-svg {
+  display: block;
+  min-width: 560px;
+  max-width: 720px;
+  margin: 0 auto;
+  font-family: Inter, system-ui, sans-serif;
+}
+.cutaway-title {
+  font-size: 12px;
+  font-weight: 700;
+  fill: #1b2a4a;
+}
+.cutaway-tick {
+  font-size: 9px;
+  fill: #64748b;
+}
+.cutaway-inlabel {
+  font-size: 11px;
+  font-weight: 600;
+  fill: #fff;
+  paint-order: stroke;
+  stroke: rgba(15,23,42,0.35);
+  stroke-width: 2px;
+}
+.cutaway-ann-title {
+  font-size: 11px;
+  font-weight: 700;
+  fill: #0f172a;
+}
+.cutaway-ann-mm {
+  font-size: 10px;
+  fill: #64748b;
+}
+.cutaway-total {
+  font-size: 10px;
+  fill: #64748b;
+}
+.cutaway-layer {
+  cursor: default;
+}
+@media (max-width: 720px) {
+  .cutaway-svg { min-width: 480px; }
 }

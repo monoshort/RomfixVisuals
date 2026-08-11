@@ -9,10 +9,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20260626-mobile" />
+  <link rel="stylesheet" href="styles.css?v=20260811-expert-login" />
 </head>
 <body>
-  <header class="container">
+<header class="container">
     <div class="header-row">
       <h1>Romfix <span>sterkteberekening</span></h1>
       <div class="header-actions">
@@ -109,6 +109,13 @@
                 <div class="visual" id="visual-ong" role="listbox" aria-label="Laagmodel ongewapend"></div>
               </section>
             </div>
+            <div class="cutaway-wrap" id="cutaway-panel">
+              <div class="cutaway-head">
+                <h3 class="cutaway-head__title">Dwarsdoorsnede op schaal</h3>
+                <p class="cutaway-head__sub">Branch <code>visual</code> · lagen proportioneel in mm · experiment</p>
+              </div>
+              <div id="cutaway-root" class="cutaway-root" aria-live="polite"></div>
+            </div>
           </div>
 
           <aside class="card card--input panel" id="panel-input">
@@ -171,6 +178,7 @@
 
   <script src="excel-exact.js?v=20260626-4"></script>
   <script src="mif-tables.js?v=20260626-4"></script>
-  <script src="app.js?v=20260626-mobile"></script>
+  <script src="cutaway.js?v=visual-1"></script>
+  <script src="app.js?v=visual-1"></script>
 </body>
 </html>

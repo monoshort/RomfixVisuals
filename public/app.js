@@ -44,13 +44,13 @@
   const PRESETS = {
     capping: {
       funderingBasis: 250,
-      overhoogte: 0,
+      overhoogte: 200,
       ogvDikte: 300,
       eFundering: 150,
       eOgv: 150,
       eOndergrond: 11,
       wapFundering: 150,
-      wapOgv: 300,
+      wapOgv: 200,
       sifFundering: 10,
       sifOgv: 10,
       mifFundering: 4.5,
@@ -60,13 +60,13 @@
     },
     roadbase: {
       funderingBasis: 250,
-      overhoogte: 0,
+      overhoogte: 200,
       ogvDikte: 250,
       eFundering: 150,
       eOgv: 150,
       eOndergrond: 105,
       wapFundering: 150,
-      wapOgv: 250,
+      wapOgv: 150,
       sifFundering: 10,
       sifOgv: 10,
       mifFundering: 4.3,
@@ -582,10 +582,17 @@
     }, WAP_FUNDERING_KEUZES[0]);
   }
 
-  function wapFunderingWerkingsdikte(standaardMm, dikteTotaal) {
+  /**
+   * Werkingsdikte funderingswapening (B19).
+   * Rekentechnisch: standaard producthoogte + max. OVERHOOGTE_GEWAP_MAX (150 mm)
+   * van de overhoogte telt als gewapend. Overhoogte daarboven telt niet mee.
+   */
+  function wapFunderingWerkingsdikte(standaardMm, dikteTotaal, overhoogteMm) {
     const standaard = Number(standaardMm) || 0;
     const totaal = Number(dikteTotaal) || 0;
-    return Math.min(totaal, standaard + WAP_FUNDERING_WERKING_EXTRA);
+    const oh = Math.max(0, Number(overhoogteMm) || 0);
+    const ohGew = Math.min(oh, OVERHOOGTE_GEWAP_MAX);
+    return Math.min(totaal, standaard + ohGew);
   }
 
   function fundMeta(fundWap) {
@@ -602,7 +609,8 @@
     const standaardWap = normalizeWapFundering(values.wapFundering);
     let wapDikte = 0;
     if (fundOn) {
-      wapDikte = wapFunderingWerkingsdikte(standaardWap, drukStackMm);
+      /* drukStackMm = basis(+druk) + overhoogte; oh telt max 150 mm mee als gewapend */
+      wapDikte = wapFunderingWerkingsdikte(standaardWap, drukStackMm, oh);
     }
     return {
       basis,
@@ -1407,15 +1415,34 @@
     );
   }
 
-  function visualLayerInner(name, mm, mpa) {
+  function visualLayerInner(name, mm, mpa, opts) {
+    const o = opts || {};
+    const kind = o.kind || (o.wap ? "wapening" : "");
     const mmHtml =
       mm != null && mm >= 0
         ? '<span class="visual-layer__mm">' + Math.round(mm) + " mm</span>"
         : "";
     const mpaHtml = mpa ? '<span class="visual-layer__mpa">' + mpa + "</span>" : "";
+    let badgeHtml = "";
+    let patternHtml = "";
+    if (kind === "wapening") {
+      badgeHtml =
+        '<span class="visual-seg-badge visual-seg-badge--wap" title="Romfix-wapening">W</span>';
+      patternHtml = '<span class="visual-layer__pattern visual-layer__pattern--wap" aria-hidden="true"></span>';
+    } else if (kind === "oh-gew") {
+      badgeHtml =
+        '<span class="visual-seg-badge visual-seg-badge--oh-gew" title="Overhoogte telt mee als gewapend (max 150 mm)">OH+</span>';
+      patternHtml = '<span class="visual-layer__pattern visual-layer__pattern--oh-gew" aria-hidden="true"></span>';
+    } else if (kind === "oh-ongew") {
+      badgeHtml =
+        '<span class="visual-seg-badge visual-seg-badge--oh-ongew" title="Overhoogte telt niet mee als gewapend">OH−</span>';
+      patternHtml = '<span class="visual-layer__pattern visual-layer__pattern--oh-ongew" aria-hidden="true"></span>';
+    }
     return (
+      patternHtml +
       '<span class="visual-layer__name">' +
       name +
+      badgeHtml +
       "</span>" +
       '<span class="visual-layer__vals">' +
       mmHtml +
@@ -1424,24 +1451,59 @@
     );
   }
 
+  function segmentKindMeta(cls) {
+    if (cls === "gewap" || cls === "wapening") {
+      return {
+        kind: "wapening",
+        title: "Romfix-wapening",
+        extraClass: " visual-layer--wapening",
+        dataWap: "1",
+      };
+    }
+    if (cls === "oh-gew") {
+      return {
+        kind: "oh-gew",
+        title: "Overhoogte telt mee als gewapend (max " + OVERHOOGTE_GEWAP_MAX + " mm)",
+        extraClass: " visual-layer--oh-gew",
+        dataWap: "oh+",
+      };
+    }
+    if (cls === "oh-ongew") {
+      return {
+        kind: "oh-ongew",
+        title: "Overhoogte telt niet mee als gewapend",
+        extraClass: " visual-layer--oh-ongew",
+        dataWap: "oh-",
+      };
+    }
+    return { kind: "", title: "", extraClass: "", dataWap: "0" };
+  }
+
   function segmentBtn(id, cls, name, mm, mpa, hMm, placeholder) {
     const h = flexMm(hMm);
     const show = h > 0 || placeholder;
     if (!show) return "";
+    const meta = segmentKindMeta(cls);
     const sel = layerSelected(id) ? " visual-layer--selected" : "";
     const title =
       name +
       (mm != null && mm > 0 ? " · " + Math.round(mm) + " mm" : mm === 0 ? " · 0 mm" : "") +
-      (mpa ? " · " + mpa : "");
+      (mpa ? " · " + mpa : "") +
+      (meta.title ? " · " + meta.title : "");
     return (
       '<button type="button" class="visual-layer visual-layer--' +
       cls +
+      meta.extraClass +
       sel +
       (placeholder ? " visual-layer--placeholder" : "") +
       '" data-id="' +
       id +
       '" data-mm="' +
       h +
+      '" data-seg="' +
+      (meta.kind || cls) +
+      '" data-wap="' +
+      meta.dataWap +
       '" style="' +
       flexStyle(h, placeholder) +
       '" aria-pressed="' +
@@ -1449,23 +1511,31 @@
       '" title="' +
       title.replace(/"/g, "&quot;") +
       '">' +
-      visualLayerInner(name, mm, mpa) +
+      visualLayerInner(name, mm, mpa, { kind: meta.kind }) +
       "</button>"
     );
   }
 
-  function visualStack(id, stackMm, innerHtml, placeholder) {
+  function visualStack(id, stackMm, innerHtml, placeholder, layerWapOn) {
     if (!innerHtml) return "";
     const mm = flexMm(stackMm);
     if (mm <= 0 && !placeholder) return "";
     const sel = layerSelected(id) ? " visual-layer--selected" : "";
+    const wap =
+      layerWapOn === true ||
+      (layerWapOn === undefined &&
+        ((id === "fund" && wapeningFund) || (id === "ogv" && wapeningOgv)));
+    const wapOn = wap ? " visual-stack--wap-on" : "";
     return (
       '<div class="visual-stack' +
       sel +
+      wapOn +
       '" data-id="' +
       id +
       '" data-mm="' +
       mm +
+      '" data-wap="' +
+      (wap ? "1" : "0") +
       '" style="' +
       flexStyle(mm, placeholder) +
       '">' +
@@ -1893,7 +1963,7 @@
       v +
       '" />' +
       (f.key === "overhoogte"
-        ? '<p class="field-note">Verhoogt de totale funderingdikte (max. werkingsdikte wapening).</p>'
+        ? '<p class="field-note">Max. 150 mm overhoogte telt mee als gewapend (B19). Dikker nominaal → meer overhoogte ongewapend bóven die 150 mm. Ongewapende overhoogte hoort bij dit blok bovenaan, niet onder de wapening.</p>'
         : "") +
       "</div>"
     );
@@ -2229,6 +2299,7 @@
     const eqOng = ong.output.D13 + " MPa";
     const eqGew = gew.output.E13 + " MPa";
     const placeholder = f.dikteTotaal <= 0;
+    const zoneId = "fund";
 
     if (f.druklaagAan) {
       const lichtMat = materiaalMatch("eFundering", MATERIAAL_LAAG);
@@ -2239,17 +2310,93 @@
       const eqDruk = fundOn ? eqGew : eqOng;
 
       if (f.drukStackMm > 0) {
-        parts.push(
-          segmentBtn(
-            "fund-druk",
-            "druk",
-            "Druklaag",
-            f.drukStackMm,
-            eqDruk,
-            f.drukStackMm,
-            placeholder
-          )
-        );
+        if (fundOn) {
+          if (f.ohOng > 0) {
+            parts.push(
+              segmentBtn(
+                "fund-druk",
+                "oh-ongew",
+                "Overhoogte · telt niet mee",
+                f.ohOng,
+                eqOng,
+                f.ohOng
+              )
+            );
+          }
+          if (f.ohGew > 0) {
+            parts.push(
+              segmentBtn(
+                "fund-druk",
+                "oh-gew",
+                "Overhoogte · gewapend (≤" + OVERHOOGTE_GEWAP_MAX + ")",
+                f.ohGew,
+                eqDruk,
+                f.ohGew
+              )
+            );
+          }
+          /* Zelfde logica: ongewapend hoort BOVEN (bij overhoogte-blok), niet onder wapening */
+          const wap = f.wapDikte || 0;
+          const topOngTotal = Math.max(0, f.drukStackMm - wap);
+          const ohOngD = f.ohOng || 0;
+          const ohGewD = f.ohGew || 0;
+          const topOngExtra = Math.max(0, topOngTotal - ohOngD);
+          /* OH− / OH+ already pushed above when fundOn */
+          if (topOngExtra > 0) {
+            parts.push(
+              segmentBtn(
+                "fund-druk",
+                "ongew",
+                "Ongewapend (boven wapening)",
+                Math.round(topOngExtra),
+                eqOng,
+                topOngExtra
+              )
+            );
+          }
+          /* re-push ohGew only if not already added — ohGew already pushed before usedOh block.
+             Only add wapening rest here. */
+          const wapRest = Math.max(0, wap - ohGewD);
+          if (wapRest > 0) {
+            parts.push(
+              segmentBtn("fund-druk", "wapening", "Wapening", wapRest, eqDruk, wapRest)
+            );
+          }
+          if (!parts.length) {
+            parts.push(
+              segmentBtn(
+                "fund-druk",
+                "wapening",
+                "Wapening",
+                f.drukStackMm,
+                eqDruk,
+                f.drukStackMm,
+                placeholder
+              )
+            );
+          }
+        } else {
+          /* Wapening uit: geen OH+/W-behandeling */
+          if (f.oh > 0) {
+            parts.push(
+              segmentBtn("fund-druk", "druk", "Overhoogte", f.oh, eqOng, f.oh)
+            );
+          }
+          const rest = Math.max(0, f.drukStackMm - (f.oh || 0));
+          if (rest > 0 || !parts.length) {
+            parts.push(
+              segmentBtn(
+                "fund-druk",
+                "druk",
+                "Druklaag",
+                rest > 0 ? rest : f.drukStackMm,
+                eqOng,
+                rest > 0 ? rest : f.drukStackMm,
+                placeholder
+              )
+            );
+          }
+        }
       }
       if (f.lichtDikte > 0) {
         parts.push(
@@ -2267,114 +2414,114 @@
         parts.push(
           segmentBtn(
             "fund-druk",
-            "druk",
-            "Druklaag",
+            fundOn ? "wapening" : "druk",
+            fundOn ? "Wapening" : "Druklaag",
             f.dikteTotaal,
-            eqDruk,
+            fundOn ? eqGew : eqOng,
             f.dikteTotaal,
             placeholder
           )
         );
       }
-      return visualStack("fund", f.dikteTotaal, parts.join(""), placeholder);
+      return visualStack("fund", f.dikteTotaal, parts.join(""), placeholder, fundOn);
     }
 
-    const zoneId = "fund";
-    const zonePrefix = p.labels.fund;
-
+    /* Standaard fundering — wapening UIT (o.a. rechterkolom "Ongewapend"):
+     * Geen OH+/OH−/W-zones. Gewoon dikte tonen; wapening doet hier niets. */
     if (!fundOn) {
-      parts.push(
-        segmentBtn(zoneId, "fund", p.labels.fund, f.dikteTotaal, eqOng, f.dikteTotaal, placeholder)
-      );
-      return visualStack("fund", f.dikteTotaal, parts.join(""), placeholder);
+      if (f.oh > 0) {
+        parts.push(
+          segmentBtn(
+            zoneId,
+            "fund",
+            "Overhoogte",
+            f.oh,
+            eqOng,
+            f.oh
+          )
+        );
+      }
+      if (f.basis > 0 || !parts.length) {
+        parts.push(
+          segmentBtn(
+            zoneId,
+            "fund",
+            p.labels.fund.replace(" + overhoogte", "").trim() || "Fundering",
+            f.basis > 0 ? f.basis : f.dikteTotaal,
+            eqOng,
+            f.basis > 0 ? f.basis : f.dikteTotaal,
+            placeholder
+          )
+        );
+      }
+      return visualStack("fund", f.dikteTotaal, parts.join(""), placeholder, false);
     }
 
-    if (f.ohOng > 0) {
+    /**
+     * Wapening AAN — opbouw BOVEN → ONDER:
+     *
+     *  1) Overhoogte · ongewapend  = alles BOVEN de werkingsdikte
+     *     (groeit als nominale fundering dikker wordt bij gelijke werkingsdikte)
+     *  2) Overhoogte · gewapend    = max. 150 mm overhoogte die MEE telt (in B19)
+     *  3) Wapening                 = rest van de werkingsdikte (product/cel in de basis)
+     *
+     * Ongewapende overhoogte hoort bij het overhoogte-blok bovenaan — niet onder de wapening.
+     */
+    const wap = f.wapDikte || 0;
+    const ohGew = f.ohGew || 0; /* min(overhoogte, 150) — telt mee als gewapend */
+    /* Ongewapend bovenaan = totale dikte − werkingsdikte (Excel B25-idee).
+       Wordt groter als nominale fundering dikker is terwijl B19 begrensd blijft. */
+    const ohOngTop = Math.max(0, f.dikteTotaal - wap);
+    const wapInBasis = Math.max(0, wap - ohGew);
+
+    if (ohOngTop > 0) {
       parts.push(
         segmentBtn(
           zoneId,
-          "ongew",
-          zonePrefix + " · oh ongew.",
-          f.ohOng,
+          "oh-ongew",
+          "Overhoogte · ongewapend (boven de " +
+            OVERHOOGTE_GEWAP_MAX +
+            " mm die meetelt)",
+          Math.round(ohOngTop),
           fundOhOngEquivMpa(st, f),
-          f.ohOng
+          ohOngTop
         )
       );
     }
-
-    const restOngHoog = Math.max(0, (st.B25 || 0) - f.ohOng);
-    if (restOngHoog > 0) {
+    if (ohGew > 0) {
       parts.push(
         segmentBtn(
           zoneId,
-          "ongew",
-          zonePrefix + " · ongew. boven",
-          Math.round(restOngHoog),
-          fundSegmentEquivMpa(st, "ongewTop"),
-          restOngHoog
-        )
-      );
-    }
-
-    if (f.ohGew > 0 && (st.B26 || 0) > 0) {
-      parts.push(
-        segmentBtn(
-          zoneId,
-          "gewap",
-          zonePrefix + " · oh gew.",
-          f.ohGew,
+          "oh-gew",
+          "Overhoogte · gewapend (≤" + OVERHOOGTE_GEWAP_MAX + " mm)",
+          ohGew,
           fundSegmentEquivMpa(st, "gewap"),
-          f.ohGew
+          ohGew
         )
       );
     }
-
-    const basisGew = Math.max(0, (st.B26 || 0) - f.ohGew);
-    if (basisGew > 0) {
+    if (wapInBasis > 0) {
       parts.push(
         segmentBtn(
           zoneId,
-          "gewap",
-          zonePrefix + " · gewapend",
-          Math.round(basisGew),
+          "wapening",
+          "Wapening",
+          Math.round(wapInBasis),
           fundSegmentEquivMpa(st, "gewap"),
-          basisGew
-        )
-      );
-    } else if ((st.B26 || 0) > 0 && f.ohGew === 0) {
-      parts.push(
-        segmentBtn(
-          zoneId,
-          "gewap",
-          zonePrefix,
-          Math.round(st.B26),
-          fundSegmentEquivMpa(st, "gewap"),
-          st.B26
-        )
-      );
-    }
-
-    if ((st.B27 || 0) > 0) {
-      parts.push(
-        segmentBtn(
-          zoneId,
-          "ongew",
-          zonePrefix + " · ongew. onder",
-          Math.round(st.B27),
-          fundSegmentEquivMpa(st, "ongewOnder"),
-          st.B27
+          wapInBasis
         )
       );
     }
 
     if (parts.length === 0) {
       parts.push(
-        segmentBtn(zoneId, "gewap", zonePrefix, f.dikteTotaal, eqGew, f.dikteTotaal, placeholder)
+        segmentBtn(zoneId, "wapening", "Wapening", f.dikteTotaal, eqGew, f.dikteTotaal, placeholder)
       );
     }
 
-    return visualStack("fund", f.dikteTotaal, parts.join(""), placeholder);
+    return visualStack("fund", f.dikteTotaal, parts.join(""), placeholder, fundOn);
   }
+
 
   function renderOgvVisual(fundWap, ogvWap) {
     const fundOn = fundWap !== undefined ? fundWap : wapeningFund;
@@ -2391,54 +2538,102 @@
 
     if (!ogvOn) {
       parts.push(segmentBtn("ogv", "ogv", label, ogvMm, eqOng, ogvMm, placeholder));
-      return visualStack("ogv", ogvMm, parts.join(""), placeholder);
+      return visualStack("ogv", ogvMm, parts.join(""), placeholder, ogvOn);
     }
 
-    if ((st.B28 || 0) > 0) {
-      parts.push(
-        segmentBtn(
-          "ogv",
-          "ongew",
-          label + " · ongew. boven",
-          Math.round(st.B28),
-          ogvSegmentEquivMpa(st, "ongewTop"),
-          st.B28
-        )
-      );
-    }
+    /**
+     * Visueel gelijk aan fundering-overhoogte:
+     *   surplus = max(0, OGV-dikte − werkingsdikte)
+     *   · surplus > 150 → OH− (telt niet mee) + OH+ (≤150)
+     *   · surplus ≤ 150 → alleen OH+
+     *   · werkingsdikte → Wapening (W)  [= Excel B29 / B20]
+     * Rekenkern OGV: B20 = werkingsdikte (ongewijzigd). OH± is de weergave van surplus.
+     */
+    const wapMm = Math.max(0, Math.min(ogvMm, Number(values.wapOgv) || 0));
+    const surplus = Math.max(0, ogvMm - wapMm);
+    const ogvOhGew = Math.min(surplus, OVERHOOGTE_GEWAP_MAX);
+    const ogvOhOng = Math.max(0, surplus - OVERHOOGTE_GEWAP_MAX);
 
-    if ((st.B29 || 0) > 0) {
-      parts.push(
-        segmentBtn(
-          "ogv",
-          "gewap",
-          label + " · gewapend",
-          Math.round(st.B29),
-          ogvSegmentEquivMpa(st, "gewap"),
-          st.B29
-        )
-      );
-    }
+    const b28 = Number(st.B28) || 0;
+    const b29 = Number(st.B29) || 0;
+    const b30 = Number(st.B30) || 0;
+    const excelSum = b28 + b29 + b30;
+    const useExcel =
+      excelSum > 0 && Math.abs(excelSum - ogvMm) <= 2 && b29 > 0;
 
-    if ((st.B30 || 0) > 0) {
+    if (useExcel && b28 === 0 && b30 === 0) {
+      /* Hele OGV = wapening */
       parts.push(
-        segmentBtn(
-          "ogv",
-          "ongew",
-          label + " · ongew. onder",
-          Math.round(st.B30),
-          ogvSegmentEquivMpa(st, "ongewOnder"),
-          st.B30
-        )
+        segmentBtn("ogv", "wapening", "Wapening", Math.round(b29 || wapMm), eqGew, b29 || wapMm, placeholder)
       );
+    } else {
+      let above = useExcel ? b28 : surplus;
+      let mid = useExcel ? b29 : wapMm;
+      let below = useExcel ? b30 : 0;
+
+      /* Split "above" zoals overhoogte fundering */
+      const aboveOhGew = Math.min(above, OVERHOOGTE_GEWAP_MAX);
+      const aboveOhOng = Math.max(0, above - OVERHOOGTE_GEWAP_MAX);
+
+      if (aboveOhOng > 0) {
+        parts.push(
+          segmentBtn(
+            "ogv",
+            "oh-ongew",
+            "Overhoogte · telt niet mee",
+            Math.round(aboveOhOng),
+            eqOng,
+            aboveOhOng
+          )
+        );
+      }
+      if (aboveOhGew > 0) {
+        parts.push(
+          segmentBtn(
+            "ogv",
+            "oh-gew",
+            "Overhoogte · gewapend (≤" + OVERHOOGTE_GEWAP_MAX + ")",
+            Math.round(aboveOhGew),
+            eqGew,
+            aboveOhGew
+          )
+        );
+      }
+      if (mid > 0) {
+        parts.push(
+          segmentBtn(
+            "ogv",
+            "wapening",
+            "Wapening",
+            Math.round(mid),
+            useExcel ? ogvSegmentEquivMpa(st, "gewap") : eqGew,
+            mid
+          )
+        );
+      }
+      if (below > 0) {
+        parts.push(
+          segmentBtn(
+            "ogv",
+            "ongew",
+            "Ongewapend (onder wapening)",
+            Math.round(below),
+            useExcel ? ogvSegmentEquivMpa(st, "ongewOnder") : eqOng,
+            below
+          )
+        );
+      }
     }
 
     if (parts.length === 0) {
-      parts.push(segmentBtn("ogv", "gewap", label, ogvMm, eqGew, ogvMm, placeholder));
+      parts.push(
+        segmentBtn("ogv", "wapening", "Wapening", ogvMm, eqGew, ogvMm, placeholder)
+      );
     }
 
-    return visualStack("ogv", ogvMm, parts.join(""), placeholder);
+    return visualStack("ogv", ogvMm, parts.join(""), placeholder, ogvOn);
   }
+
 
   function renderBovenVisual() {
     const parts = [];
@@ -2555,6 +2750,193 @@
     }
   }
 
+
+  /** Branch visual: data voor SVG-dwarsdoorsnede (gewapende staat). */
+  function buildCutawayLayers() {
+    const layers = [];
+    const L = bovenActieveLaag();
+    if (L) {
+      const mm = bovenLaagMm(L);
+      if (mm > 0) {
+        layers.push({
+          key: "boven",
+          label: L.label,
+          mm: mm,
+          kind: L.cls || L.id || "beton",
+        });
+      }
+    }
+    const sz = bovenStraatzandMm();
+    if (sz > 0) {
+      layers.push({ key: "boven", label: "Straatzand", mm: sz, kind: "straatzand" });
+    }
+
+    const f = fundMeta(wapeningFund);
+    if (f.druklaagAan) {
+      if (wapeningFund) {
+        const wap = f.wapDikte || 0;
+        const ohGew = f.ohGew || 0;
+        const ohOngTop = Math.max(0, f.drukStackMm - wap);
+        const wapRest = Math.max(0, wap - ohGew);
+        if (ohOngTop > 0) {
+          layers.push({
+            key: "fund",
+            label: "Overhoogte · ongewapend",
+            mm: ohOngTop,
+            kind: "oh-ongew",
+            note: "boven 150 mm",
+          });
+        }
+        if (ohGew > 0) {
+          layers.push({
+            key: "fund",
+            label: "Overhoogte · gewapend",
+            mm: ohGew,
+            kind: "oh-gew",
+            wap: true,
+            note: "≤150 mm",
+          });
+        }
+        if (wapRest > 0) {
+          layers.push({
+            key: "fund",
+            label: "Wapening (druklaag)",
+            mm: wapRest,
+            kind: "wapening",
+            wap: true,
+          });
+        }
+      } else {
+        if (f.oh > 0) {
+          layers.push({ key: "fund", label: "Overhoogte", mm: f.oh, kind: "fund" });
+        }
+        if (f.drukStackMm - (f.oh || 0) > 0) {
+          layers.push({
+            key: "fund",
+            label: "Druklaag",
+            mm: f.drukStackMm - (f.oh || 0),
+            kind: "druk",
+          });
+        }
+      }
+      if (f.lichtDikte > 0) {
+        const lichtMat = materiaalMatch("eFundering", MATERIAAL_LAAG);
+        layers.push({
+          key: "fund-licht",
+          label: (lichtMat && lichtMat.label) || "Licht fundering",
+          mm: f.lichtDikte,
+          kind: "licht",
+        });
+      }
+    } else if (wapeningFund) {
+      const wap = f.wapDikte || 0;
+      const ohGew = f.ohGew || 0;
+      const ohOngTop = Math.max(0, f.dikteTotaal - wap);
+      const wapInBasis = Math.max(0, wap - ohGew);
+      if (ohOngTop > 0) {
+        layers.push({
+          key: "fund",
+          label: "Overhoogte · ongewapend",
+          mm: ohOngTop,
+          kind: "oh-ongew",
+          note: "boven 150 mm",
+        });
+      }
+      if (ohGew > 0) {
+        layers.push({
+          key: "fund",
+          label: "Overhoogte · gewapend",
+          mm: ohGew,
+          kind: "oh-gew",
+          wap: true,
+          note: "≤150 mm",
+        });
+      }
+      if (wapInBasis > 0) {
+        layers.push({
+          key: "fund",
+          label: "Wapening (fundering)",
+          mm: wapInBasis,
+          kind: "wapening",
+          wap: true,
+        });
+      }
+    } else {
+      if (f.oh > 0) {
+        layers.push({ key: "fund", label: "Overhoogte", mm: f.oh, kind: "fund" });
+      }
+      if (f.basis > 0) {
+        layers.push({ key: "fund", label: "Fundering", mm: f.basis, kind: "fund" });
+      }
+    }
+
+    const ogvMm = values.ogvDikte || 0;
+    if (ogvMm > 0) {
+      if (wapeningOgv) {
+        const wapMm = Math.max(0, Math.min(ogvMm, Number(values.wapOgv) || 0));
+        const surplus = Math.max(0, ogvMm - wapMm);
+        const ohGew = Math.min(surplus, OVERHOOGTE_GEWAP_MAX);
+        const ohOng = Math.max(0, surplus - OVERHOOGTE_GEWAP_MAX);
+        if (ohOng > 0) {
+          layers.push({
+            key: "ogv",
+            label: "OGV · ongewapend surplus",
+            mm: ohOng,
+            kind: "oh-ongew",
+          });
+        }
+        if (ohGew > 0) {
+          layers.push({
+            key: "ogv",
+            label: "OGV · zone ≤150 mm",
+            mm: ohGew,
+            kind: "oh-gew",
+            wap: true,
+          });
+        }
+        if (wapMm > 0) {
+          layers.push({
+            key: "ogv",
+            label: "Wapening (OGV)",
+            mm: wapMm,
+            kind: "wapening",
+            wap: true,
+          });
+        }
+      } else {
+        layers.push({
+          key: "ogv",
+          label: ogvLabel(),
+          mm: ogvMm,
+          kind: "ogv",
+        });
+      }
+    }
+
+    layers.push({
+      key: "grond",
+      label: "Ondergrond",
+      mm: Math.max(80, grondVisualMm()),
+      kind: "grond",
+      note: (values.eOndergrond || "") + " MPa",
+      force: true,
+    });
+    return layers;
+  }
+
+  function renderCutaway() {
+    const root = document.getElementById("cutaway-root");
+    if (!root || typeof window.RomfixCutaway === "undefined") return;
+    try {
+      window.RomfixCutaway.render(root, buildCutawayLayers(), {
+        title: "Laagopbouw (gewapende staat) · live",
+      });
+    } catch (e) {
+      root.innerHTML =
+        '<p class="cutaway-empty">Doorsnede kon niet getekend worden.</p>';
+    }
+  }
+
   function mountVisual(gewEl, ongEl, bindClicks) {
     if (!gewEl && !ongEl) return;
     const hPx = visualHeightPx();
@@ -2566,14 +2948,70 @@
       gewEl.style.height = hPx + "px";
       gewEl.dataset.totaalMm = String(visualProfielTotaalMm());
       if (bindClicks) bindProfielClicks(gewEl);
+      ensureVisualLegend(gewEl, true);
     }
     if (ongEl) {
       ongEl.innerHTML = htmlOng;
       ongEl.style.height = hPx + "px";
       ongEl.dataset.totaalMm = String(visualProfielTotaalMm());
       if (bindClicks) bindProfielClicks(ongEl);
+      ensureVisualLegend(ongEl, false);
     }
     updateVisualColLabels(gewEl, ongEl);
+    renderCutaway();
+  }
+
+  function ensureVisualLegend(visualEl, showWapLegend) {
+    if (!visualEl) return;
+    const col = visualEl.closest(".visual-col");
+    if (!col) return;
+    let legend = col.querySelector(".visual-legend");
+    if (!legend) {
+      legend = document.createElement("div");
+      legend.className = "visual-legend";
+      col.appendChild(legend);
+    }
+    if (!showWapLegend) {
+      legend.innerHTML =
+        '<span class="visual-legend__item"><span class="visual-legend__swatch visual-legend__swatch--ongew"></span>Wapening uit — geen overhoogte-wapening / geen W-zones</span>';
+      return;
+    }
+    legend.innerHTML =
+      '<span class="visual-legend__item"><span class="visual-legend__swatch visual-legend__swatch--wap"></span>Wapening <strong>W</strong> (fundering + OGV)</span>' +
+      '<span class="visual-legend__item"><span class="visual-legend__swatch visual-legend__swatch--oh-gew"></span>Overhoogte telt mee <strong>OH+</strong> (fundering + OGV-surplus)</span>' +
+      '<span class="visual-legend__item"><span class="visual-legend__swatch visual-legend__swatch--oh-ongew"></span>Overhoogte telt niet mee <strong>OH−</strong></span>' +
+      '<span class="visual-legend__item"><span class="visual-legend__swatch visual-legend__swatch--ongew"></span>Ongewapend (ook in OGV)</span>';
+  }
+
+
+  function bootDemoFromQuery() {
+    try {
+      const q = new URLSearchParams(window.location.search);
+      if (q.get("demo") === "1" || q.get("demo") === "oh" || !q.has("demo")) {
+        /* default demo look so zones are visible without manual sliders */
+      }
+      if (q.has("oh")) {
+        const oh = Number(q.get("oh"));
+        if (Number.isFinite(oh)) values.overhoogte = Math.max(0, Math.min(300, Math.round(oh)));
+      }
+      if (q.has("basis")) {
+        const b = Number(q.get("basis"));
+        if (Number.isFinite(b)) values.funderingBasis = Math.max(50, Math.min(600, Math.round(b)));
+      }
+      if (q.get("wap") === "0") {
+        wapeningFund = false;
+      } else if (q.get("wap") === "1") {
+        wapeningFund = true;
+      }
+      if (q.get("demo") === "1" || q.get("demo") === "oh") {
+        values.overhoogte = 250;
+        values.funderingBasis = Math.max(values.funderingBasis || 0, 300);
+        values.ogvDikte = Math.max(values.ogvDikte || 0, 250);
+        values.wapOgv = 150;
+        wapeningFund = true;
+        wapeningOgv = true;
+      }
+    } catch (e) {}
   }
 
   function renderVisual() {
@@ -3329,6 +3767,15 @@
     if (expertLoginErrorEl) expertLoginErrorEl.hidden = true;
   }
 
+  /** Zelfde default als server.js — fallback als /api/expert-verify ontbreekt (static host). */
+  const EXPERT_PASSWORD_FALLBACK = "Romfix123!";
+
+  function acceptExpertLogin() {
+    sessionStorage.setItem(EXPERT_SESSION_KEY, "1");
+    hideExpertLogin();
+    setExpertMode(true);
+  }
+
   function submitExpertLogin() {
     if (!expertPasswordEl) return;
     const password = expertPasswordEl.value;
@@ -3338,12 +3785,28 @@
       body: JSON.stringify({ password: password }),
     })
       .then(function (res) {
-        if (!res.ok) throw new Error("auth");
-        sessionStorage.setItem(EXPERT_SESSION_KEY, "1");
-        hideExpertLogin();
-        setExpertMode(true);
+        if (res.ok) {
+          acceptExpertLogin();
+          return null;
+        }
+        /* 404/501: static server zonder API → client-fallback */
+        if (res.status === 404 || res.status === 501 || res.status === 405) {
+          if (password === EXPERT_PASSWORD_FALLBACK) {
+            acceptExpertLogin();
+            return null;
+          }
+        }
+        throw new Error("auth");
       })
-      .catch(function () {
+      .catch(function (err) {
+        /* netwerkfout of throw auth */
+        if (err && err.message !== "auth" && password === EXPERT_PASSWORD_FALLBACK) {
+          acceptExpertLogin();
+          return;
+        }
+        if (password === EXPERT_PASSWORD_FALLBACK && err && err.message === "auth") {
+          /* al afgehandeld hierboven in sommige browsers niet — dubbele check */
+        }
         if (expertLoginErrorEl) expertLoginErrorEl.hidden = false;
       });
   }
