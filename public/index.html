@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=visual-2" />
+  <link rel="stylesheet" href="styles.css?v=visual-3" />
 </head>
 <body>
 <header class="container">
@@ -100,13 +100,20 @@
               <p class="card__sub">Gewapend vs ongewapend · zelfde diktes</p>
             </header>
 
-            <div class="cutaway-banner">Branch <strong>visual</strong> · Dwarsdoorsnede hieronder · scroll in dit Profiel-blok</div>
+            <div class="cutaway-banner">Branch <strong>visual</strong> · Dwarsdoorsnede + 3D hieronder · scroll in dit Profiel-blok</div>
             <div class="cutaway-wrap" id="cutaway-panel">
               <div class="cutaway-head">
                 <h3 class="cutaway-head__title">Dwarsdoorsnede op schaal</h3>
                 <p class="cutaway-head__sub">Lagen proportioneel in mm · live met je invoer (experiment op branch visual)</p>
               </div>
               <div id="cutaway-root" class="cutaway-root" aria-live="polite"></div>
+              <div class="cutaway3d-wrap">
+                <div class="cutaway-head">
+                  <h3 class="cutaway-head__title">3D laagopbouw</h3>
+                  <p class="cutaway-head__sub">Zo realistisch mogelijk · Three.js · sleep om te draaien</p>
+                </div>
+                <div id="cutaway3d-root" class="cutaway3d-root" aria-live="polite"></div>
+              </div>
             </div>
             <div class="visual-compare">
               <section class="visual-col visual-col--gew">
@@ -180,7 +187,16 @@
 
   <script src="excel-exact.js?v=20260626-4"></script>
   <script src="mif-tables.js?v=20260626-4"></script>
-  <script src="cutaway.js?v=visual-2"></script>
-  <script src="app.js?v=visual-2"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script src="cutaway.js?v=visual-3"></script>
+  <script type="module" src="cutaway3d.js?v=visual-3"></script>
+  <script src="app.js?v=visual-3"></script>
 </body>
 </html>

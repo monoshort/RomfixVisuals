@@ -2925,15 +2925,47 @@
   }
 
   function renderCutaway() {
+    const layers = buildCutawayLayers();
     const root = document.getElementById("cutaway-root");
-    if (!root || typeof window.RomfixCutaway === "undefined") return;
+    if (root && typeof window.RomfixCutaway !== "undefined") {
+      try {
+        window.RomfixCutaway.render(root, layers, {
+          title: "Laagopbouw (gewapende staat) · live",
+        });
+      } catch (e) {
+        root.innerHTML =
+          '<p class="cutaway-empty">Doorsnede kon niet getekend worden.</p>';
+      }
+    }
+    renderCutaway3D(layers);
+  }
+
+  function renderCutaway3D(layers) {
+    const root3 = document.getElementById("cutaway3d-root");
+    if (!root3) return;
+    if (typeof window.RomfixCutaway3D === "undefined") {
+      /* module loads async — retry shortly */
+      if (!renderCutaway3D._tries) renderCutaway3D._tries = 0;
+      if (renderCutaway3D._tries < 40) {
+        renderCutaway3D._tries += 1;
+        setTimeout(function () {
+          renderCutaway3D(layers || buildCutawayLayers());
+        }, 100);
+      } else {
+        root3.innerHTML =
+          '<p class="cutaway-empty">3D-engine niet geladen (netwerk/CDN?).</p>';
+      }
+      return;
+    }
+    renderCutaway3D._tries = 0;
     try {
-      window.RomfixCutaway.render(root, buildCutawayLayers(), {
-        title: "Laagopbouw (gewapende staat) · live",
+      window.RomfixCutaway3D.render(root3, layers || buildCutawayLayers(), {
+        title: "3D laagopbouw",
       });
     } catch (e) {
-      root.innerHTML =
-        '<p class="cutaway-empty">Doorsnede kon niet getekend worden.</p>';
+      root3.innerHTML =
+        '<p class="cutaway-empty">3D-doorsnede kon niet getekend worden.</p>';
+      console.error(e);
     }
   }
 
