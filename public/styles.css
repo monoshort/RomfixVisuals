@@ -2141,3 +2141,23 @@ button.visual-layer.visual-layer--oh-ongew::before { background: #b91c1c; }
 @media (max-width: 720px) {
   .cutaway-svg { min-width: 480px; }
 }
+
+.cutaway-banner {
+  background: #14532d;
+  color: #ecfdf5;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 0.55rem 0.85rem;
+  border-radius: 8px;
+  margin-bottom: 0.75rem;
+}
+.cutaway-wrap {
+  margin-top: 0.5rem !important;
+  margin-bottom: 1.25rem;
+  padding-top: 0 !important;
+  border-top: none !important;
+  border: 2px solid #4d7c0f;
+  border-radius: 12px;
+  padding: 0.75rem !important;
+  background: #f0fdf4;
+}
