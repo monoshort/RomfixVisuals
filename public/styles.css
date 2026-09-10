@@ -262,6 +262,17 @@ h1 span { color: var(--green); }
   pointer-events: none;
 }
 
+.boven-keuze-opt--disabled {
+  opacity: 0.45;
+  pointer-events: none;
+  cursor: not-allowed;
+}
+
+.field-note--error {
+  color: #b45309;
+  font-weight: 600;
+}
+
 .boven-keuze-opt {
   display: flex;
   align-items: center;
@@ -568,6 +579,45 @@ h1 span { color: var(--green); }
   gap: 1rem;
 }
 
+.visual-compare--app {
+  grid-template-columns: 1fr;
+}
+
+.visual-col--ong[hidden] {
+  display: none;
+}
+
+.ongewapend-toggle-wrap {
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.ongewapend-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ongewapend-toggle input {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.ongewapend-toggle-hint {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.table.table--solo .col-ong,
+.table.table--solo .td-ong {
+  display: none;
+}
+
 @media (max-width: 520px) {
   .visual-compare {
     grid-template-columns: 1fr;
@@ -644,9 +694,10 @@ h1 span { color: var(--green); }
   gap: 0.65rem;
   width: 100%;
   min-height: 0;
+  flex-shrink: 0;
   border: 2px solid transparent;
   border-radius: 10px;
-  padding: 0.7rem 1rem;
+  padding: 0.45rem 0.85rem;
   font: inherit;
   font-size: 0.9rem;
   font-weight: 500;
@@ -672,11 +723,22 @@ h1 span { color: var(--green); }
 .visual-layer__vals {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
-  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.35rem 0.55rem;
+  flex-shrink: 1;
+  max-width: 62%;
   font-weight: 700;
   font-size: 0.92rem;
   font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.visual-layer--licht .visual-layer__mpa,
+.visual-layer--druk .visual-layer__mpa {
+  font-size: 0.78rem;
+  font-weight: 650;
+  line-height: 1.25;
 }
 
 .visual-layer__mpa {
@@ -949,6 +1011,8 @@ h1 span { color: var(--green); }
 
 .wapening-type-select {
   width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 0.45rem 0.6rem;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -958,6 +1022,7 @@ h1 span { color: var(--green); }
   background: #fff;
   color: var(--text);
   cursor: pointer;
+  text-overflow: ellipsis;
 }
 
 .wapening-type-select:focus {
@@ -967,6 +1032,54 @@ h1 span { color: var(--green); }
 
 .wapening-type-field {
   margin-bottom: 0.75rem;
+}
+
+.layer-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.layer-card {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.7rem 0.8rem;
+}
+
+.layer-card--onder {
+  background: #f4f8ee;
+  border: 2px solid rgba(120, 182, 0, 0.55);
+  box-shadow: 0 1px 0 rgba(120, 182, 0, 0.12);
+}
+
+.layer-card__kicker {
+  margin: 0;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.layer-card--onder .layer-card__kicker {
+  color: #4d7400;
+}
+
+.layer-card__title {
+  margin: 0.12rem 0 0.55rem;
+  font-size: 0.98rem;
+  font-weight: 700;
+}
+
+.layer-card .materiaal-select,
+.layer-card .wapening-type-select {
+  margin-bottom: 0.4rem;
+}
+
+.layer-card .wapening-type-field,
+.layer-card .materiaal-field {
+  margin-bottom: 0;
 }
 
 .mif-auto-field {
@@ -1153,6 +1266,21 @@ footer {
   font-size: 0.78rem;
   color: var(--muted);
   margin-bottom: 0.85rem;
+}
+
+.expert-panel details > summary.expert-panel__title {
+  cursor: pointer;
+  list-style: none;
+}
+
+.expert-panel details > summary.expert-panel__title::-webkit-details-marker {
+  display: none;
+}
+
+.expert-panel details > summary.expert-panel__title::after {
+  content: " ▾";
+  font-weight: 500;
+  color: var(--muted);
 }
 
 .expert-panel--visual .visual-compare {
@@ -2045,14 +2173,31 @@ body {
 
   .print-report .print-kpi {
     border: 0.5pt solid #d0d7e2;
-    padding: 5pt 8pt;
+    padding: 6pt 8pt;
     border-radius: 3pt;
+    flex: 1 1 28%;
+    min-width: 140pt;
+  }
+
+  .print-report .print-kpi__label {
+    display: block;
+    font-size: 8pt;
+    color: #5a6573;
+    margin: 0 0 2pt;
   }
 
   .print-report .print-kpi strong {
     display: block;
     font-size: 12pt;
     color: #1b2a4a;
+    margin: 0 0 3pt;
+  }
+
+  .print-report .print-kpi__sub {
+    display: block;
+    font-size: 8pt;
+    line-height: 1.35;
+    color: #3d4654;
   }
 
   .print-report table {

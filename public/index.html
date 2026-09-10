@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20260831-ogv-zand" />
+  <link rel="stylesheet" href="styles.css?v=20260909-rcel200" />
 </head>
 <body>
   <header class="container">
@@ -84,7 +84,7 @@
               </div>
               <button type="button" class="guide-jump" data-guide-jump="fund">Open</button>
             </div>
-            <p class="guide-step__text">Nominale dikte + overhoogte, wapening 100/150/200 mm.</p>
+            <p class="guide-step__text">Nominale dikte + overhoogte. R'Cel 100/150/200 mm, werkingsdikte standaard 300 mm.</p>
           </li>
 
           <li class="guide-step guide-step--boven">
@@ -110,18 +110,25 @@
           <div class="card card--profile">
             <header class="card__head">
               <h2 class="card__title">Profiel</h2>
-              <p class="card__sub">Gewapend vs ongewapend · zelfde diktes</p>
+              <p class="card__sub" id="profile-sub">Alleen gewapend terwijl je invult</p>
             </header>
-            <div class="visual-compare">
+            <div class="visual-compare visual-compare--app" id="visual-compare-app">
               <section class="visual-col visual-col--gew">
                 <p class="visual-col-label">Gewapend</p>
                 <div class="visual" id="visual-gew" role="listbox" aria-label="Laagmodel gewapend"></div>
               </section>
-              <section class="visual-col visual-col--ong">
+              <section class="visual-col visual-col--ong" id="visual-col-ong" hidden>
                 <p class="visual-col-label">Ongewapend</p>
                 <div class="visual" id="visual-ong" role="listbox" aria-label="Laagmodel ongewapend"></div>
               </section>
             </div>
+            <p class="ongewapend-toggle-wrap" id="ongewapend-toggle-wrap" hidden>
+              <label class="ongewapend-toggle">
+                <input type="checkbox" id="toggle-ongewapend" />
+                <span>Laat ongewapend zien</span>
+              </label>
+              <span class="ongewapend-toggle-hint">Vergelijking onder het gewapende profiel, zelfde diktes.</span>
+            </p>
           </div>
 
           <aside class="card card--input panel" id="panel-input">
@@ -152,9 +159,9 @@
                 <th>Laag</th>
                 <th class="num">Dikte (mm)</th>
                 <th class="num">Wap. (mm)</th>
-                <th class="num">Zonder wapening</th>
+                <th class="num col-ong">Zonder wapening</th>
                 <th class="num">Met wapening</th>
-                <th class="num">Factor</th>
+                <th class="num col-ong">Factor</th>
               </tr>
             </thead>
             <tbody></tbody>
@@ -184,8 +191,8 @@
 
   <div id="print-report" class="print-report" hidden></div>
 
-  <script src="excel-exact.js?v=20260831-ogv-sif"></script>
+  <script src="excel-exact.js?v=20260907-paul"></script>
   <script src="mif-tables.js?v=20260626-4"></script>
-  <script src="app.js?v=20260831-no-invoer"></script>
+  <script src="app.js?v=20260909-rcel200"></script>
 </body>
 </html>
