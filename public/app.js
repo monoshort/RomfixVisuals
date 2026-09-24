@@ -1,9 +1,17 @@
 (function () {
   const OVERHOOGTE_GEWAP_MAX = 150;
-  /** Standaard producthoogte funderingswapening (mm) */
+  /** Oude producthoogtes in deellinks (100/150/200). */
   const WAP_FUNDERING_KEUZES = [100, 150, 200];
-  /** Werkingsdikte = standaardhoogte + dit bedrag */
-  const WAP_FUNDERING_WERKING_EXTRA = 150;
+  /** Geogrid: effectieve werkingsdikte standaard 150 mm (zone geogrid + vulling). */
+  const WAP_GRID_WERKING_MM = 150;
+  /**
+   * Geocel / geogrid+geocel: default werkingsdikte = 150 + celwandhoogte.
+   * MIF is destijds bepaald op 150 mm geocel in 300 mm fundering.
+   */
+  const WAP_CEL_EXTRA_MM = 150;
+  /** Fysieke R'Cel-producthoogte. */
+  const RCEL_HOOGTE_KEUZES = [100, 150, 200];
+  const RCEL_HOOGTE_DEFAULT = 150;
 
   /** Support Improvement Factor / Modules Improvement Factor (Romfix-terminologie). */
   const SIF_NAME = "Support Improvement Factor";
@@ -14,6 +22,7 @@
    * SIF vast per type (Chris/Excel: 5,0 · 7,6 · 10,0) → D19/D20.
    */
   const WAPENING_TYPES = [
+    { id: "none", label: "Geen wapening", product: "geen", sif: 0 },
     { id: "grid_only", label: "Alleen geogrid", product: "E'Grid", sif: 5.0 },
     { id: "cell_only", label: "Alleen geocel", product: "R'Cel", sif: 7.6 },
     { id: "grid_cell", label: "Geogrid + geocel", product: "E'Grid + R'Cel", sif: 10.0 },
@@ -29,13 +38,13 @@
   const CONSTRUCTIE_TYPES = [
     {
       id: "onderconstructie",
-      label: "Onderconstructie",
+      label: "Capping — lichtere toepassingen",
       sheet: "capping",
       tab: "Capping (Series 600)",
     },
     {
       id: "beton-fund",
-      label: "Beton + fundering",
+      label: "Roadbase — zwaardere toepassingen",
       sheet: "roadbase",
       tab: "RoadBase (Series 800)",
     },
@@ -45,12 +54,12 @@
     capping: {
       funderingBasis: 250,
       overhoogte: 0,
-      ogvDikte: 300,
+      ogvDikte: 0,
       eFundering: 150,
       eOgv: 150,
       eOndergrond: 11,
       wapFundering: 150,
-      wapOgv: 300,
+      wapOgv: 0,
       sifFundering: 10,
       sifOgv: 10,
       mifFundering: 4.5,
@@ -61,12 +70,12 @@
     roadbase: {
       funderingBasis: 250,
       overhoogte: 0,
-      ogvDikte: 250,
+      ogvDikte: 0,
       eFundering: 150,
       eOgv: 150,
       eOndergrond: 105,
       wapFundering: 150,
-      wapOgv: 250,
+      wapOgv: 0,
       sifFundering: 10,
       sifOgv: 10,
       mifFundering: 4.3,
@@ -77,28 +86,33 @@
   };
 
   const MATERIAAL_LAAG = [
-    { label: "Menggranulaat", mpa: 400 },
-    { label: "Hydraulisch menggranulaat", mpa: 600 },
-    { label: "Metselwerkpuin", mpa: 150 },
-    { label: "Steenslag/steenmengsels", mpa: 150 },
-    { label: "BIMS", mpa: 125 },
-    { label: "Schuimglas", mpa: 50 },
+    { label: "Menggranulaat", mpa: 400, bindend: true, kgM3: 1900 },
+    { label: "Hydraulisch menggranulaat", mpa: 600, bindend: true, kgM3: 2000 },
+    { label: "Metselwerkpuin", mpa: 150, bindend: false, kgM3: 1600 },
+    { label: "Steenslag/steenmengsels", mpa: 150, bindend: false, kgM3: 1800 },
+    { label: "Bims", mpa: 150, bindend: false, kgM3: 250 },
+    { label: "Schuimglas", mpa: 50, bindend: false, kgM3: 200 },
   ];
 
   const MATERIAAL_ONDERGROND = [
-    { label: "Zand", mpa: 100 },
-    { label: "Goed gegradeerd zand", mpa: 120 },
-    { label: "Vaste klei", mpa: 50 },
-    { label: "Veen/slappe klei", mpa: 30 },
+    { label: "Zand", mpa: 100, kgM3: 1700 },
+    { label: "Goed gegradeerd zand", mpa: 120, kgM3: 1900 },
+    { label: "Vaste klei", mpa: 50, kgM3: 1800 },
+    { label: "Veen/slappe klei", mpa: 30, kgM3: 1450 },
   ];
+  /** Referentie voor gewichtcompensatie: het pakket alsof het slappe klei is. */
+  const REFERENTIE_KLEI_KG_M3 = 1450;
 
   const MATERIAAL_ALLE = MATERIAAL_LAAG.concat(MATERIAAL_ONDERGROND);
 
   /** BIMS / schuimglas vereisen een dragende druklaag erboven (Thenn + wapening). */
-  const LICHT_FUNDERING_LABELS = ["BIMS", "Schuimglas"];
+  const LICHT_FUNDERING_LABELS = ["Bims", "Schuimglas"];
   const DRUKLAAG_DEFAULT_MM = 150;
   const DRUKLAAG_MIN_MM = 80;
+  const DRUKLAAG_MAX_MM = 400;
   const LICHT_MIN_MM = 50;
+  const LICHT_MAX_MM = 1000;
+  const FUNDERING_BASIS_MAX_MM = LICHT_MAX_MM + DRUKLAAG_MAX_MM;
   const MATERIAAL_DRUKLAAG = MATERIAAL_LAAG.filter(function (m) {
     return LICHT_FUNDERING_LABELS.indexOf(m.label) < 0;
   });
@@ -109,9 +123,10 @@
     {
       id: "klinkers",
       dikteKey: "bovenKlinkers",
-      label: "Klinkers",
+      label: "Bestrating",
       note: "ca. 5 cm",
       defaultMm: 50,
+      kgM3: 2200,
       min: 0,
       max: 100,
       step: 5,
@@ -123,6 +138,7 @@
       label: "Asfalt",
       note: "max 18 cm",
       defaultMm: 180,
+      kgM3: 2300,
       min: 0,
       max: 180,
       step: 10,
@@ -134,6 +150,7 @@
       label: "Beton",
       note: "20–25 cm",
       defaultMm: 225,
+      kgM3: 2400,
       min: 200,
       max: 250,
       step: 5,
@@ -141,27 +158,34 @@
     },
   ];
 
-  /** Onder klinkers — telt mee in bovenconstructie */
+  /** Onder bestrating — telt mee in bovenconstructie. Diktekey blijft bovenStraatzand (deellinks). */
   const BOVEN_STRAATZAND = {
     dikteKey: "bovenStraatzand",
     label: "Straatzand",
-    note: "onder klinkers, max 20 cm",
+    note: "onder bestrating, max 20 cm",
     defaultMm: 40,
     min: 0,
     max: 200,
     step: 10,
   };
 
+  const BOVEN_BEDDING = [
+    { id: "straatzand", label: "Straatzand", cls: "straatzand", kgM3: 1700 },
+    { id: "drainagemortel", label: "Drainagemortel", cls: "drainagemortel", kgM3: 1800 },
+    { id: "split", label: "Split", cls: "split", kgM3: 1600 },
+  ];
+  const BOVEN_BEDDING_DEFAULT = "straatzand";
+
   const LAYERS = [
     {
       id: "boven",
       label: "Bovenconstructie",
-      hint: "Kies één toplaag (klinkers, asfalt of beton). Bij klinkers: straatzand eronder — samen bovenconstructie.",
+      hint: "Dikte vanaf de bovenkant van de weg tot de bovenkant van de Romfix-laag (asfalt, bestrating of beton). Romfix zelf vult u apart in.",
     },
     {
       id: "onder",
       label: "Onderconstructie",
-      hint: "Fundering + overhoogte en Ondergrond verbetering. Constructietype bepaalt Capping/RoadBase.",
+      hint: "Romfix-laag (fundering) en optionele verbeterlaag op slappe ondergrond. Capping = lichter, Roadbase = zwaarder.",
     },
     { id: "grond", label: "Ondergrond", hint: "E-modulus van de ondergrond." },
   ];
@@ -173,12 +197,12 @@
         "Onderdeel onderconstructie. Overhoogte telt mee in totale funderingdikte.",
     },
     "fund-licht": {
-      label: "Licht fundering",
-      hint: "BIMS of schuimglas — gewapend met Romfix SIF 10 (E'Grid + R'Cel).",
+      label: "Schuimglas / Bims",
+      hint: "Onderlaag onder de druklaag — eigen materiaal en eigen wapening/SIF.",
     },
     "fund-druk": {
       label: "Druklaag",
-      hint: "Dragende laag boven licht vulmateriaal; altijd voorzien van geogrid (SIF 5).",
+      hint: "Bovenste laag van de lichte fundering — eigen materiaal en eigen wapening/SIF.",
     },
     ogv: {
       label: "Ondergrond verbetering",
@@ -197,19 +221,19 @@
     },
     fund: {
       dikte: [
-        { key: "funderingBasis", label: "Fundering (nominaal)", unit: "mm", min: 50, max: 500, step: 10 },
+        { key: "funderingBasis", label: "Fundering (nominaal)", unit: "mm", min: 50, max: FUNDERING_BASIS_MAX_MM, step: 10 },
         { key: "overhoogte", label: "Overhoogte", unit: "mm", min: 0, max: 300, step: 10 },
       ],
       materiaal: [
-        { key: "eFundering", label: "E-modulus vulmateriaal", unit: "MPa", min: 30, max: 600, step: 5 },
+        { key: "eFundering", label: "Stijfheid funderingsaggregaat ongewapend", unit: "MPa", min: 30, max: 600, step: 5 },
       ],
       druklaag: [
         {
           key: "druklaagDikte",
           label: "Dikte druklaag",
           unit: "mm",
-          min: 80,
-          max: 400,
+          min: DRUKLAAG_MIN_MM,
+          max: DRUKLAAG_MAX_MM,
           step: 10,
         },
         {
@@ -224,14 +248,16 @@
       wapening: [
         {
           key: "wapFundering",
-          label: "Standaard hoogte wapening",
+          label: "Effectieve werkingsdikte eerste wapeningsrij",
           unit: "mm",
-          choices: WAP_FUNDERING_KEUZES,
+          min: 50,
+          max: 400,
+          step: 10,
         },
       ],
     },
     ogv: {
-      dikte: [{ key: "ogvDikte", label: "Dikte laag", unit: "mm", min: 50, max: 600, step: 10 }],
+      dikte: [{ key: "ogvDikte", label: "Dikte laag", unit: "mm", min: 0, max: 600, step: 10 }],
       materiaal: [{ key: "eOgv", label: "E-modulus vulmateriaal", unit: "MPa", min: 30, max: 600, step: 1 }],
       wapening: [
         { key: "wapOgv", label: "Werkingsdikte wapening", unit: "mm", min: 50, max: 400, step: 10 },
@@ -251,6 +277,14 @@
   let selected = "onder";
   let values = {};
   let materiaalKeuze = { eFundering: "", eDruklaag: "", eOgv: "", eOndergrond: "" };
+
+  function tx(s) {
+    return window.RomfixI18n ? window.RomfixI18n.t(s) : s == null ? "" : String(s);
+  }
+
+  function applyI18n() {
+    if (window.RomfixI18n) window.RomfixI18n.apply();
+  }
 
   const tableEl = document.getElementById("table");
   const tableBody = document.querySelector("#table tbody");
@@ -274,11 +308,225 @@
   const expertLoginSubmitEl = document.getElementById("expert-login-submit");
   const expertLoginCancelEl = document.getElementById("expert-login-cancel");
 
+  let showOngewapend = false;
+  const visitedGroups = { grond: false, ogv: false, fund: false, boven: false };
+
+  function markVisited(id) {
+    if (id === "boven") visitedGroups.boven = true;
+    else if (id === "grond") visitedGroups.grond = true;
+    else if (id === "ogv") visitedGroups.ogv = true;
+    else if (id === "fund" || id === "fund-licht" || id === "fund-druk") visitedGroups.fund = true;
+    else if (id === "onder") {
+      visitedGroups.fund = true;
+      visitedGroups.ogv = true;
+    }
+  }
+
+  function invoerCompleet() {
+    return !!(visitedGroups.grond && visitedGroups.ogv && visitedGroups.fund && visitedGroups.boven);
+  }
+
+  function syncOngewapendUi() {
+    const ready = invoerCompleet();
+    const wrap = document.getElementById("ongewapend-toggle-wrap");
+    const toggle = document.getElementById("toggle-ongewapend");
+    const ongCol = document.getElementById("visual-col-ong");
+    const sub = document.getElementById("profile-sub");
+    const table = document.getElementById("table");
+    if (!ready) showOngewapend = false;
+    if (wrap) wrap.hidden = !ready;
+    if (toggle) {
+      toggle.disabled = !ready;
+      toggle.checked = !!showOngewapend;
+    }
+    if (ongCol) ongCol.hidden = !showOngewapend;
+    if (sub) {
+      sub.textContent = showOngewapend
+        ? tx("Gewapend boven, ongewapend ter vergelijking eronder")
+        : tx("Alleen gewapend terwijl je invult");
+    }
+    if (table) table.classList.toggle("table--solo", !showOngewapend);
+  }
+
   let expertMode = false;
   let expertDashBuilt = false;
   let expertEventsBound = false;
-  const WAPENING_LICHT_TYPE = "grid_cell";
+  const WAPENING_LICHT_DEFAULT = WAPENING_TYPE_DEFAULT;
   const WAPENING_DRUKLAAG_TYPE = "grid_only";
+
+  function typeHasRcel(typeId) {
+    const id = normalizeWapeningId(typeId);
+    return id === "cell_only" || id === "grid_cell";
+  }
+
+  function typeHasGrid(typeId) {
+    const id = normalizeWapeningId(typeId);
+    return id === "grid_only" || id === "grid_cell";
+  }
+
+  function werkingsdikteVoorType(typeId, laagMm) {
+    const id = normalizeWapeningId(typeId);
+    let d = WAP_GRID_WERKING_MM;
+    if (typeHasRcel(id)) d = WAP_CEL_EXTRA_MM + rcelHoogteMm();
+    const cap = Math.max(0, Number(laagMm) || 0);
+    if (cap > 0) d = Math.min(d, cap);
+    else d = 0;
+    return d;
+  }
+
+  function funderingLaagMm() {
+    return (Number(values.funderingBasis) || 0) + (Number(values.overhoogte) || 0);
+  }
+
+  function syncWerkingsdikteVanType() {
+    if (!isDruklaagActief()) {
+      values.wapFundering = werkingsdikteVoorType(
+        values.wapTypeFund || WAPENING_TYPE_DEFAULT,
+        funderingLaagMm()
+      );
+    }
+    if (!wapeningOgv || !(Number(values.ogvDikte) > 0)) {
+      values.wapOgv = 0;
+    } else {
+      values.wapOgv = werkingsdikteVoorType(values.wapTypeOgv || WAPENING_TYPE_DEFAULT, values.ogvDikte);
+    }
+  }
+
+  function romfixSysteemTekst(typeId, laagMm) {
+    const id = normalizeWapeningId(typeId);
+    const mm = Math.round(Number(laagMm) || 0);
+    const parts = ["R'Tex geotextiel"];
+    if (typeHasGrid(id)) parts.push("E'Grid");
+    if (typeHasRcel(id)) parts.push(rcelHoogteMm() + " mm R'Cel");
+    parts.push("funderingsaggregaat");
+    return "Romfix-fundering: " + mm + " mm — " + parts.join(" + ");
+  }
+
+  function isSlappeOndergrond() {
+    const m = materiaalMatch("eOndergrond");
+    if (m && /veen|slappe/i.test(m.label || "")) return true;
+    return (Number(values.eOndergrond) || 0) > 0 && values.eOndergrond <= 50;
+  }
+
+  function rcelHoogteMm() {
+    const n = Number(values.rcelHoogte);
+    return RCEL_HOOGTE_KEUZES.indexOf(n) >= 0 ? n : RCEL_HOOGTE_DEFAULT;
+  }
+
+  function rcelHoogteField() {
+    return {
+      key: "rcelHoogte",
+      label: "Hoogte R'Cel",
+      unit: "mm",
+      choices: RCEL_HOOGTE_KEUZES,
+    };
+  }
+
+  function werkingsdikteNoteTekst(layer) {
+    const typeId =
+      layer === "ogv" ? values.wapTypeOgv || WAPENING_TYPE_DEFAULT : values.wapTypeFund || WAPENING_TYPE_DEFAULT;
+    const laagMm = layer === "ogv" ? Number(values.ogvDikte) || 0 : funderingLaagMm();
+    const def = werkingsdikteVoorType(typeId, laagMm);
+    if (typeHasRcel(typeId)) {
+      return (
+        "Bij geocel of geogrid+geocel is de default 150 mm + celwand (" +
+        rcelHoogteMm() +
+        " mm) = " +
+        (150 + rcelHoogteMm()) +
+        " mm, begrensd tot de laagdikte (" +
+        laagMm +
+        " mm). Nu " +
+        def +
+        " mm. MIF is bepaald op 150 mm geocel in 300 mm fundering."
+      );
+    }
+    return (
+      "Bij alleen geogrid telt 150 mm als gewapende zone (geogrid + vulling, niet de celwand). Begrensd tot de laagdikte (" +
+      laagMm +
+      " mm). Nu " +
+      def +
+      " mm."
+    );
+  }
+
+  /**
+   * R'Cel 100/150/200 + vulling in één model (profiel, tabel, print, berekening).
+   * Boven de cel: max. 150 mm gewapend, de rest ongebonden.
+   */
+  function cellFillSplit(layerMm) {
+    const laag = Math.max(0, Number(layerMm) || 0);
+    const product = rcelHoogteMm();
+    const cell = Math.min(laag, product);
+    const fill = Math.max(0, laag - cell);
+    const fillGew = Math.min(fill, OVERHOOGTE_GEWAP_MAX);
+    const fillOng = Math.max(0, fill - OVERHOOGTE_GEWAP_MAX);
+    return {
+      product: product,
+      cell: cell,
+      fill: fill,
+      fillGew: fillGew,
+      fillOng: fillOng,
+      ohGew: fillGew,
+      ohOng: fillOng,
+      wapMm: cell + fillGew,
+      ongMm: fillOng,
+    };
+  }
+
+  /** Van boven naar onder: ongewapende vulling → gewapende vulling → gewapende cel. */
+  function cellSplitBands(split, prefix, infillNaam) {
+    const p = prefix ? prefix + " · " : "";
+    const bands = [];
+    if (!split) return bands;
+    if (split.fillOng > 0) {
+      bands.push({ cls: "ongew", name: p + "ongew. boven", mm: split.fillOng, kind: "ong" });
+    }
+    if (split.fillGew > 0) {
+      bands.push({ cls: "gewap", name: p + "vulling", mm: split.fillGew, kind: "vul" });
+    }
+    if (split.cell > 0) {
+      bands.push({
+        cls: "gewap",
+        name: infillNaam ? "R'Cel · infill " + infillNaam : p + "gewapend",
+        mm: split.cell,
+        kind: "cel",
+      });
+    }
+    return bands;
+  }
+
+  function appendCellSplitParts(parts, zoneId, split, mpaFor, clsMap, prefix, infillNaam) {
+    clsMap = clsMap || {};
+    cellSplitBands(split, prefix, infillNaam).forEach(function (b) {
+      const cls = clsMap[b.kind] || b.cls;
+      const mpa = mpaFor ? mpaFor(b) : null;
+      parts.push(segmentBtn(zoneId, cls, b.name, b.mm, mpa, b.mm));
+    });
+  }
+
+  function rcelSplitNoteHtml(split) {
+    if (!split) return "";
+    return (
+      "<strong>R'Cel:</strong> " +
+      split.cell +
+      " mm" +
+      (split.cell < split.product ? " (keuze " + split.product + " mm, laag is dunner)" : "") +
+      "<br>" +
+      (split.fillGew > 0
+        ? "<strong>Vulling gewapend:</strong> " +
+          split.fillGew +
+          " mm (max. " +
+          OVERHOOGTE_GEWAP_MAX +
+          " mm)<br>"
+        : "") +
+      (split.fillOng > 0
+        ? '<strong class="warn">Ongewapend boven:</strong> ' + split.fillOng + " mm<br>"
+        : "") +
+      "<strong>Gewapend totaal:</strong> " +
+      split.wapMm +
+      " mm<br>"
+    );
+  }
 
   let calcCache = null;
   let mifLookupMeta = { fund: null, ogv: null, licht: null };
@@ -307,6 +555,7 @@
       key === "funderingBasis" ||
       key === "overhoogte" ||
       key === "druklaagDikte" ||
+      key === "lichtDikte" ||
       key === "eDruklaag"
     );
   }
@@ -317,7 +566,7 @@
     if (s === "Schuimglas" || s === "schuimglas" || s === "Glasschuim" || s === "glasschuim") {
       return "Schuimglas";
     }
-    if (s === "BIMS" || s === "bims") return "BIMS";
+    if (s === "BIMS" || s === "bims" || s === "Bims") return "Bims";
     return "";
   }
 
@@ -362,13 +611,188 @@
 
   function clampDruklaagDiktes() {
     if (!isDruklaagActief()) return;
-    const basis = values.funderingBasis || 0;
+    let basis = Math.max(50, Math.min(FUNDERING_BASIS_MAX_MM, Number(values.funderingBasis) || 0));
     let druk = Number(values.druklaagDikte) || DRUKLAAG_DEFAULT_MM;
-    druk = Math.max(DRUKLAAG_MIN_MM, Math.min(basis - LICHT_MIN_MM, druk));
-    if (basis < DRUKLAAG_MIN_MM + LICHT_MIN_MM) {
-      druk = Math.max(DRUKLAAG_MIN_MM, Math.min(basis, druk));
+    druk = Math.max(DRUKLAAG_MIN_MM, Math.min(DRUKLAAG_MAX_MM, druk));
+    let licht = Math.max(0, basis - druk);
+    if (licht > LICHT_MAX_MM) {
+      licht = LICHT_MAX_MM;
+      druk = Math.max(DRUKLAAG_MIN_MM, Math.min(DRUKLAAG_MAX_MM, basis - licht));
     }
+    if (licht < LICHT_MIN_MM) {
+      licht = LICHT_MIN_MM;
+      druk = Math.max(DRUKLAAG_MIN_MM, Math.min(DRUKLAAG_MAX_MM, basis - licht));
+    }
+    basis = Math.max(LICHT_MIN_MM + DRUKLAAG_MIN_MM, Math.min(FUNDERING_BASIS_MAX_MM, licht + druk));
+    values.funderingBasis = basis;
     values.druklaagDikte = druk;
+    values.lichtDikte = Math.max(0, basis - druk);
+  }
+
+  function druklaagDikteField() {
+    const basis = values.funderingBasis || 0;
+    const maxD = Math.min(DRUKLAAG_MAX_MM, Math.max(DRUKLAAG_MIN_MM, basis - LICHT_MIN_MM));
+    return {
+      key: "druklaagDikte",
+      label: "Dikte druklaag",
+      unit: "mm",
+      min: DRUKLAAG_MIN_MM,
+      max: maxD,
+      step: 10,
+    };
+  }
+
+  function lichtDikteField() {
+    const f = fundMeta(wapeningFund);
+    values.lichtDikte = f.lichtDikte;
+    return {
+      key: "lichtDikte",
+      label: "Dikte lichte laag (Bims/schuimglas)",
+      unit: "mm",
+      min: LICHT_MIN_MM,
+      max: LICHT_MAX_MM,
+      step: 10,
+    };
+  }
+
+  function syncDrukLichtSliderDom() {
+    if (!isDruklaagActief()) return;
+    clampDruklaagDiktes();
+    const f = fundMeta(wapeningFund);
+    values.lichtDikte = f.lichtDikte;
+    const maxD = Math.min(
+      DRUKLAAG_MAX_MM,
+      Math.max(DRUKLAAG_MIN_MM, (values.funderingBasis || 0) - LICHT_MIN_MM)
+    );
+    const dSl = document.getElementById("f-druklaagDikte");
+    const dVal = document.getElementById("v-druklaagDikte");
+    if (dSl) {
+      dSl.max = String(maxD);
+      dSl.value = String(values.druklaagDikte);
+    }
+    if (dVal) dVal.textContent = values.druklaagDikte + " mm";
+    const lSl = document.getElementById("f-lichtDikte");
+    const lVal = document.getElementById("v-lichtDikte");
+    if (lSl) {
+      lSl.max = String(LICHT_MAX_MM);
+      lSl.value = String(f.lichtDikte);
+    }
+    if (lVal) lVal.textContent = f.lichtDikte + " mm";
+    const bSl = document.getElementById("f-funderingBasis");
+    const bVal = document.getElementById("v-funderingBasis");
+    if (bSl) {
+      bSl.max = String(FUNDERING_BASIS_MAX_MM);
+      bSl.value = String(values.funderingBasis);
+    }
+    if (bVal) bVal.textContent = values.funderingBasis + " mm";
+  }
+
+  function lichtDrukDikteSectionHtml() {
+    if (!isDruklaagActief()) return "";
+    const f = fundMeta(wapeningFund);
+    return (
+      '<div class="field-section druklaag-section">' +
+      '<div class="field-section-title">Dikte druklaag en lichte laag</div>' +
+      '<p class="field-note">' +
+      tx("Samen ") +
+      f.basis +
+      " mm " +
+      tx("nominale fundering") +
+      ". " +
+      tx("Schuimglas/Bims tot 1000 mm; de fundering groeit mee, de druklaag blijft.") +
+      "</p>" +
+      fieldHtml(druklaagDikteField(), false) +
+      fieldHtml(lichtDikteField(), false) +
+      "</div>"
+    );
+  }
+
+  function materiaalFieldHtmlLabeled(f, label) {
+    const labelHtml = label
+      ? '<label class="materiaal-label" for="mat-' +
+        f.key +
+        '">' +
+        label +
+        "</label>"
+      : "";
+    const aria = label ? "" : ' aria-label="' + (f.label || f.key) + '"';
+    return (
+      '<div class="field materiaal-field">' +
+      labelHtml +
+      '<select id="mat-' +
+      f.key +
+      '" class="materiaal-select" data-key="' +
+      f.key +
+      '"' +
+      aria +
+      ">" +
+      materiaalSelectOptions(f.key) +
+      "</select>" +
+      fieldHtml(f, false) +
+      "</div>"
+    );
+  }
+
+  function lichtLayerCardHtml(kind, title, inner) {
+    const kicker = kind === "onder" ? "Onderlaag" : "Boven in het pakket";
+    return (
+      '<div class="layer-card layer-card--' +
+      kind +
+      '">' +
+      '<p class="layer-card__kicker">' +
+      kicker +
+      "</p>" +
+      '<p class="layer-card__title">' +
+      title +
+      "</p>" +
+      inner +
+      "</div>"
+    );
+  }
+
+  function lichtDrukMateriaalHtml() {
+    const drukFld = {
+      key: "eDruklaag",
+      label: "E-modulus druklaag",
+      unit: "MPa",
+      min: 30,
+      max: 600,
+      step: 5,
+    };
+    const lichtFld = FIELDS.fund.materiaal[0];
+    return (
+      '<div class="field-section">' +
+      '<div class="field-section-title">Materiaal</div>' +
+      '<div class="layer-stack">' +
+      lichtLayerCardHtml("druk", "Druklaag", materiaalFieldHtmlLabeled(drukFld, "")) +
+      lichtLayerCardHtml(
+        "onder",
+        "Schuimglas / Bims",
+        materiaalFieldHtmlLabeled(lichtFld, "")
+      ) +
+      "</div></div>"
+    );
+  }
+
+  function lichtDrukWapeningHtml(disabled, opts) {
+    opts = opts || {};
+    const compact = { compact: true, label: "" };
+    return (
+      '<div class="field-section">' +
+      '<div class="field-section-title">Wapening</div>' +
+      (opts.includeToggle === false ? "" : wapeningToggleHtml("fund")) +
+      '<div class="layer-stack">' +
+      lichtLayerCardHtml("druk", "Wapening druklaag", wapeningTypeHtml("fund", disabled, compact)) +
+      lichtLayerCardHtml(
+        "onder",
+        "Wapening schuimglas / Bims",
+        wapeningTypeHtml("fund-licht", disabled, compact) +
+          '<p class="field-note">Eigen SIF van de onderlaag — niet die van de druklaag.</p>'
+      ) +
+      "</div>" +
+      factorLegendNote() +
+      "</div>"
+    );
   }
 
   function exitLichtFundering() {
@@ -414,8 +838,11 @@
         materiaalKeuze.eDruklaag = "Steenslag/steenmengsels";
       }
       clampDruklaagDiktes();
+      if (!wasDruklaag) values.wapTypeFund = WAPENING_DRUKLAAG_TYPE;
       lockLichtWapeningTypes();
-      if (!wasDruklaag && selected === "fund") selected = "fund-druk";
+      if (!wasDruklaag && (selected === "fund" || selected === "fund-druk")) {
+        selected = "fund-licht";
+      }
     } else {
       values.druklaagAan = false;
       values.eLichtFundering = values.eFundering;
@@ -433,16 +860,38 @@
     }
   }
 
+  function lichtWapeningTypeId() {
+    return normalizeWapeningId(values.wapTypeLicht || WAPENING_LICHT_DEFAULT);
+  }
+
+  function druklaagWapeningTypeId() {
+    return normalizeWapeningId(values.wapTypeFund || WAPENING_DRUKLAAG_TYPE);
+  }
+
+  function typeHasSif(typeId) {
+    const t = wapeningTypeById(typeId);
+    return !!(t && t.id !== "none" && t.sif > 0);
+  }
+
+  function lichtHasWapening() {
+    return typeHasSif(lichtWapeningTypeId());
+  }
+
+  function druklaagHasWapening() {
+    return typeHasSif(druklaagWapeningTypeId());
+  }
+
+  function syncSifFromWapeningTypes() {
+    const licht = wapeningTypeById(lichtWapeningTypeId());
+    values.sifLicht = licht ? licht.sif : 0;
+    const druk = wapeningTypeById(druklaagWapeningTypeId());
+    values.sifFundering = druk ? druk.sif : 0;
+  }
+
   function lockLichtWapeningTypes() {
-    const druk = wapeningTypeById(WAPENING_DRUKLAAG_TYPE);
-    const licht = wapeningTypeById(WAPENING_LICHT_TYPE);
-    if (druk) {
-      values.wapTypeFund = druk.id;
-      values.sifFundering = druk.sif;
-    }
-    if (licht) {
-      values.sifLicht = licht.sif;
-    }
+    if (!values.wapTypeLicht) values.wapTypeLicht = WAPENING_LICHT_DEFAULT;
+    if (!values.wapTypeFund) values.wapTypeFund = WAPENING_DRUKLAAG_TYPE;
+    syncSifFromWapeningTypes();
   }
 
   function syncMifFromWapening() {
@@ -451,21 +900,33 @@
     if (wapeningFund) {
       const onderbouw = mifOnderbouwFund();
       if (isDruklaagActief()) {
-        const drukInfo = window.RomfixMif.lookupMif(
-          WAPENING_DRUKLAAG_TYPE,
-          onderbouw,
-          values.eDruklaag || values.eFundering
-        );
-        values.mifFundering = drukInfo.mif;
-        mifLookupMeta.fund = drukInfo;
-        const lichtInfo = window.RomfixMif.lookupMif(
-          WAPENING_LICHT_TYPE,
-          onderbouw,
-          values.eLichtFundering || values.eFundering
-        );
-        values.mifLicht = lichtInfo.mif;
-        values.sifLicht = (wapeningTypeById(WAPENING_LICHT_TYPE) || {}).sif || 10;
-        mifLookupMeta.licht = lichtInfo;
+        const drukType = druklaagWapeningTypeId();
+        if (druklaagHasWapening()) {
+          const drukInfo = window.RomfixMif.lookupMif(
+            drukType,
+            onderbouw,
+            values.eDruklaag || values.eFundering
+          );
+          values.mifFundering = drukInfo.mif;
+          mifLookupMeta.fund = drukInfo;
+        } else {
+          values.mifFundering = 0;
+          mifLookupMeta.fund = null;
+        }
+        const lichtType = lichtWapeningTypeId();
+        if (lichtHasWapening()) {
+          const lichtInfo = window.RomfixMif.lookupMif(
+            lichtType,
+            onderbouw,
+            values.eLichtFundering || values.eFundering
+          );
+          values.mifLicht = lichtInfo.mif;
+          mifLookupMeta.licht = lichtInfo;
+        } else {
+          values.mifLicht = 0;
+          mifLookupMeta.licht = null;
+        }
+        syncSifFromWapeningTypes();
       } else {
         const info = window.RomfixMif.lookupMif(
           normalizeWapeningId(values.wapTypeFund || WAPENING_TYPE_DEFAULT),
@@ -508,6 +969,7 @@
   }
 
   function sifExcelRef(layer) {
+    if (layer === "fund-licht") return "";
     return layer === "fund" ? "D19" : "D20";
   }
 
@@ -516,15 +978,17 @@
   }
 
   function sifFieldLabel(layer) {
-    return sifExcelRef(layer) + " SIF (-) · " + SIF_NAME;
+    if (layer === "fund-licht") return "SIF";
+    return expertMode ? sifExcelRef(layer) + " SIF" : "SIF";
   }
 
   function mifFieldLabel(layer) {
-    return mifExcelRef(layer) + " MIF (-) · " + MIF_NAME;
+    return expertMode ? mifExcelRef(layer) + " MIF" : "MIF";
   }
 
   function wapeningOptionLabel(t) {
-    return t.label + " — " + t.product + " (SIF " + formatFactor(t.sif) + ")";
+    /* SIF vooraan: native <select> kapt op telefoon rechts af (SIF 10 → SIF 1). */
+    return "SIF " + formatFactor(t.sif) + " · " + t.product;
   }
 
   function factorLegendNote() {
@@ -541,25 +1005,26 @@
   function mifNoteHtml(layer, on) {
     const info = layer === "fund" ? mifLookupMeta.fund : mifLookupMeta.ogv;
     if (!on || !info) {
-      return (
-        "Automatisch uit ROMFIX " +
-        MIF_NAME +
-        " (MIF)-tabel (2D: stijfheid onderbouw × stijfheid invulling E In)."
-      );
+      return "Volgt uit de stijfheid van de ondergrond en de ongewapende stijfheid van deze laag.";
     }
-    let extra =
+    const extra =
       layer === "fund"
-        ? " Onderbouw-as = ongewapende equivalente E onder fundering (D14)."
-        : " Onderbouw-as = E-modulus ondergrond (C15).";
+        ? " Ondergrond hier = stijfheid onder de fundering."
+        : " Ondergrond hier = E-modulus bestaande bodem.";
+    const schaal =
+      info.eInfill > 250
+        ? " Boven 250 MPa loopt de extra factor terug: wapening telt mee, niet 2–3× de cataloguswaarde."
+        : "";
     return (
-      "ROMFIX-tabel <strong>" +
-      info.tabel +
-      "</strong> · stijfheid onderbouw " +
+      "MIF " +
+      formatFactor(info.mif) +
+      " uit de Romfix-tabel (geen vaste Capping 4,5 / Roadbase 4,3). Ondergrond " +
       info.eOnderbouw +
-      " MPa × E In " +
+      " MPa × ongewapende laag " +
       info.eInfill +
-      " MPa (2D-interpolatie)." +
-      extra
+      " MPa." +
+      extra +
+      schaal
     );
   }
 
@@ -627,16 +1092,14 @@
 
   function normalizeWapFundering(mm) {
     const n = Number(mm);
-    if (WAP_FUNDERING_KEUZES.indexOf(n) >= 0) return n;
-    return WAP_FUNDERING_KEUZES.reduce(function (best, opt) {
-      return Math.abs(opt - n) < Math.abs(best - n) ? opt : best;
-    }, WAP_FUNDERING_KEUZES[0]);
+    if (!Number.isFinite(n) || n <= 0) return WAP_GRID_WERKING_MM;
+    return Math.max(0, Math.min(400, n));
   }
 
   function wapFunderingWerkingsdikte(standaardMm, dikteTotaal) {
-    const standaard = Number(standaardMm) || 0;
+    const working = Number(standaardMm) || 0;
     const totaal = Number(dikteTotaal) || 0;
-    return Math.min(totaal, standaard + WAP_FUNDERING_WERKING_EXTRA);
+    return Math.min(totaal, working);
   }
 
   function fundMeta(fundWap) {
@@ -651,12 +1114,22 @@
     const ohOng = Math.max(0, oh - OVERHOOGTE_GEWAP_MAX);
     const fundOn = fundWap === undefined ? wapeningFund : fundWap;
     const standaardWap = normalizeWapFundering(values.wapFundering);
+    const fundTypeId = druklaagAan ? druklaagWapeningTypeId() : normalizeWapeningId(values.wapTypeFund || WAPENING_TYPE_DEFAULT);
+    const lichtTypeId = lichtWapeningTypeId();
+    const fundRcel = fundOn && typeHasRcel(fundTypeId);
+    const lichtRcel = fundOn && druklaagAan && typeHasRcel(lichtTypeId) && lichtHasWapening();
+    const fundSplit = fundRcel ? cellFillSplit(druklaagAan ? drukStackMm : dikteTotaal) : null;
+    const lichtSplit = lichtRcel ? cellFillSplit(lichtDikte) : null;
     let wapDikte = 0;
     if (fundOn) {
-      /* Bij BIMS/schuimglas: hele druklaag heeft geogrid; lichtlaag is SIF 10. */
-      wapDikte = druklaagAan
-        ? drukStackMm
-        : wapFunderingWerkingsdikte(standaardWap, drukStackMm);
+      /* Bij BIMS/schuimglas: hele druklaag heeft geogrid; lichtlaag volgt gekozen type (R'Cel / geogrid / beide). */
+      if (druklaagAan) {
+        wapDikte = druklaagHasWapening() ? drukStackMm : 0;
+      } else if (fundSplit) {
+        wapDikte = Math.min(fundSplit.wapMm, drukStackMm);
+      } else {
+        wapDikte = wapFunderingWerkingsdikte(standaardWap, drukStackMm);
+      }
     }
     return {
       basis,
@@ -666,10 +1139,12 @@
       drukBasis,
       lichtDikte,
       drukStackMm,
-      ohGew,
-      ohOng,
+      ohGew: fundSplit ? fundSplit.ohGew : ohGew,
+      ohOng: fundSplit ? fundSplit.ohOng : ohOng,
       standaardWap,
       wapDikte,
+      fundSplit,
+      lichtSplit,
       eLicht: values.eLichtFundering || values.eFundering,
       eDruk: values.eDruklaag || values.eFundering,
     };
@@ -686,8 +1161,13 @@
       C14: values.eOgv,
       C15: values.eOndergrond,
       B19: fundOn ? f.wapDikte : 0,
-      B20: ogvOn ? values.wapOgv : 0,
-      D19: values.sifFundering,
+      B20: ogvOn && (values.ogvDikte || 0) > 0 ? values.wapOgv : 0,
+      D19:
+        fundOn && (!f.druklaagAan || druklaagHasWapening())
+          ? isFunderingVast()
+            ? 99.9
+            : values.sifFundering
+          : 0,
       D20: values.sifOgv,
       E19: values.mifFundering,
       E20: values.mifOgv,
@@ -696,8 +1176,9 @@
     if (f.druklaagAan && f.lichtDikte > 0) {
       inp.B13Licht = f.lichtDikte;
       inp.C13Licht = f.eLicht;
-      inp.sifLicht = fundOn ? values.sifLicht || 10 : 0;
+      inp.sifLicht = fundOn && lichtHasWapening() ? values.sifLicht || 0 : 0;
       inp.mifLicht = values.mifLicht;
+      if (fundOn && f.lichtSplit) inp.lichtWapMm = f.lichtSplit.wapMm;
     }
     return inp;
   }
@@ -723,7 +1204,7 @@
   /** Print/PDF: type volgt de gekozen toplaag, niet het Excel-blad (roadbase heette altijd “Beton + fundering”). */
   function constructiePrintLabel() {
     const bovenL = bovenActieveLaag();
-    if (bovenL) return bovenL.label + " + fundering";
+    if (bovenL) return tx(bovenL.label + " + fundering");
     const c = constructieBySheet(sheet);
     return c ? c.label : "";
   }
@@ -855,13 +1336,13 @@
     const p = PRESETS[sheet];
     const constructie = constructieBySheet(s);
     wapeningFund = true;
-    wapeningOgv = true;
+    wapeningOgv = false;
     materiaalKeuze = {
       eFundering: "Steenslag/steenmengsels",
       eOgv: "Steenslag/steenmengsels",
       eOndergrond: "",
     };
-    const bovenToplaag = s === "capping" ? "klinkers" : "beton";
+    const bovenToplaag = s === "capping" ? "klinkers" : "asfalt";
     const mm = {};
     BOVEN_LAGEN.forEach(function (L) {
       mm[L.dikteKey] = L.defaultMm;
@@ -876,6 +1357,7 @@
       bovenKlinkers: mm.bovenKlinkers,
       bovenAsfalt: mm.bovenAsfalt,
       bovenBeton: mm.bovenBeton,
+      bovenBedding: BOVEN_BEDDING_DEFAULT,
       bovenStraatzand: straatzandMm,
       bovenDikte: (activeLaag ? activeLaag.defaultMm : 0) + straatzandMm,
       funderingBasis: p.funderingBasis,
@@ -890,6 +1372,7 @@
       sifOgv: p.sifOgv,
       wapTypeFund: WAPENING_TYPE_DEFAULT,
       wapTypeOgv: WAPENING_TYPE_DEFAULT,
+      wapTypeLicht: WAPENING_LICHT_DEFAULT,
       mifFundering: 0,
       mifOgv: 0,
       funderingModus: p.funderingModus,
@@ -899,9 +1382,11 @@
       eLichtFundering: p.eFundering,
       sifLicht: 0,
       mifLicht: 0,
+      rcelHoogte: RCEL_HOOGTE_DEFAULT,
     };
     syncWapeningTypesFromSif();
     syncDruklaagFromFundering();
+    syncWerkingsdikteVanType();
     syncMifFromWapening();
   }
 
@@ -912,11 +1397,17 @@
     });
   }
 
+  function wapeningTypesForLayer(layer) {
+    return WAPENING_TYPES;
+  }
+
   function wapeningTypeKey(layer) {
+    if (layer === "fund-licht") return "wapTypeLicht";
     return layer === "fund" ? "wapTypeFund" : "wapTypeOgv";
   }
 
   function sifKeyForLayer(layer) {
+    if (layer === "fund-licht") return "sifLicht";
     return layer === "fund" ? "sifFundering" : "sifOgv";
   }
 
@@ -935,7 +1426,7 @@
   }
 
   function syncWapeningTypesFromSif() {
-    ["fund", "ogv"].forEach(function (layer) {
+    ["fund", "ogv", "fund-licht"].forEach(function (layer) {
       const typeKey = wapeningTypeKey(layer);
       const sifKey = sifKeyForLayer(layer);
       const match = wapeningTypeFromSif(values[sifKey]);
@@ -952,17 +1443,21 @@
     });
   }
 
-  function wapeningTypeHtml(layer, disabled) {
-    const lockedLicht = layer === "fund" && isDruklaagActief();
-    if (lockedLicht) disabled = true;
+  function wapeningTypeHtml(layer, disabled, htmlOpts) {
+    htmlOpts = htmlOpts || {};
+    const allowed = wapeningTypesForLayer(layer);
     const typeKey = wapeningTypeKey(layer);
     const sifKey = sifKeyForLayer(layer);
     const curType = normalizeWapeningId(
-      lockedLicht ? WAPENING_DRUKLAAG_TYPE : values[typeKey] || WAPENING_TYPE_DEFAULT
+      layer === "fund-licht"
+        ? lichtWapeningTypeId()
+        : layer === "fund" && isDruklaagActief()
+          ? druklaagWapeningTypeId()
+          : values[typeKey] || WAPENING_TYPE_DEFAULT
     );
     const cur = wapeningTypeById(curType);
     let opts = "";
-    WAPENING_TYPES.forEach(function (t) {
+    allowed.forEach(function (t) {
       opts +=
         '<option value="' +
         t.id +
@@ -976,18 +1471,39 @@
         wapeningOptionLabel(t) +
         "</option>";
     });
+    const rcelNote = htmlOpts.compact
+      ? ""
+      : layer === "fund" && isDruklaagActief()
+        ? '<p class="field-note">Alleen deze laag. Standaard E\'Grid (SIF 5). Mag ook uit, of het systeem — los van schuimglas.</p>'
+        : layer === "fund-licht"
+          ? '<p class="field-note">Alleen de lichte laag. Rekent niet door naar de druklaag-SIF.</p>'
+          : "";
+    const wapLabel =
+      htmlOpts.label != null
+        ? htmlOpts.label
+        : layer === "fund-licht"
+          ? "Wapening schuimglas / Bims"
+          : layer === "fund" && isDruklaagActief()
+            ? "Wapening druklaag"
+            : "Wapeningsconfiguratie";
+    const labelHtml = wapLabel
+      ? '<label class="materiaal-label" for="wap-type-' +
+        layer +
+        '">' +
+        wapLabel +
+        "</label>"
+      : "";
     return (
       '<div class="field wapening-type-field' +
       (disabled ? " field--disabled" : "") +
       '">' +
-      '<label class="materiaal-label" for="wap-type-' +
-      layer +
-      '">Wapeningsconfiguratie</label>' +
+      labelHtml +
       '<select id="wap-type-' +
       layer +
       '" class="wapening-type-select" data-layer="' +
       layer +
       '"' +
+      (wapLabel ? "" : ' aria-label="' + (layer === "fund-licht" ? "Wapening schuimglas" : "Wapening druklaag") + '"') +
       (disabled ? " disabled" : "") +
       ">" +
       opts +
@@ -1000,28 +1516,52 @@
       formatFactor(values[sifKey]) +
       "</strong>" +
       (cur ? " · " + cur.product : "") +
+      ". Vast 5,0 / 7,6 / 10,0 volgens het werkboek. Bij rekenwijze vrij wijkt de stijfheidswinst iets af omdat de ongewapende stijfheid eerst aan de ondergrond wordt getoetst." +
       "</p>" +
-      (lockedLicht
-        ? '<p class="field-note">Vast bij BIMS/schuimglas: druklaag = geogrid (SIF 5). Het lichte vulmateriaal eronder = Romfix SIF 10.</p>'
-        : "") +
-      factorLegendNote() +
+      rcelNote +
+      (typeHasRcel(curType) ? rcelHoogteFieldHtml(disabled) : "") +
+      (htmlOpts.compact ? "" : factorLegendNote()) +
       "</div>"
     );
   }
 
+  function rcelHoogteFieldHtml(disabled) {
+    return (
+      choiceFieldHtml(rcelHoogteField(), disabled) +
+      '<p class="field-note">Producthoogte van de cel — 100, 150 of 200 mm. Vulling boven de cel: max. ' +
+      OVERHOOGTE_GEWAP_MAX +
+      " mm gewapend, de rest ongebonden.</p>"
+    );
+  }
+
   function applyWapeningType(layer, typeId) {
-    if (layer === "fund" && isDruklaagActief()) return;
     const t = wapeningTypeById(typeId);
     if (!t) return;
+    const allowed = wapeningTypesForLayer(layer);
+    if (
+      !allowed.some(function (x) {
+        return x.id === t.id;
+      })
+    ) {
+      return;
+    }
     values[wapeningTypeKey(layer)] = t.id;
     values[sifKeyForLayer(layer)] = t.sif;
+    syncWerkingsdikteVanType();
     syncMifFromWapening();
     invalidateCalcCache();
     if (expertMode) {
-      refreshExpertLive();
+      expertDashBuilt = false;
+      render();
       return;
     }
-    if (selected === "fund" || selected === "ogv" || selected === "onder") {
+    if (
+      selected === "fund" ||
+      selected === "fund-licht" ||
+      selected === "fund-druk" ||
+      selected === "ogv" ||
+      selected === "onder"
+    ) {
       renderPanel();
     }
     syncMateriaalEquivalentNotes();
@@ -1029,6 +1569,7 @@
     renderVisual();
     renderTable();
     renderLayerTabs();
+    applyI18n();
   }
 
   const VISUAL_PX_PER_MM = 0.55;
@@ -1060,6 +1601,27 @@
     return values.bovenToplaag === "klinkers";
   }
 
+  function bovenBeddingId() {
+    const id = values.bovenBedding;
+    return BOVEN_BEDDING.some(function (b) {
+      return b.id === id;
+    })
+      ? id
+      : BOVEN_BEDDING_DEFAULT;
+  }
+
+  function bovenBeddingKeuze() {
+    return (
+      BOVEN_BEDDING.find(function (b) {
+        return b.id === bovenBeddingId();
+      }) || BOVEN_BEDDING[0]
+    );
+  }
+
+  function bovenBeddingLabel() {
+    return bovenBeddingKeuze().label;
+  }
+
   function bovenStraatzandMm() {
     return bovenStraatzandActief() ? values.bovenStraatzand || 0 : 0;
   }
@@ -1078,7 +1640,7 @@
     const mm = bovenLaagMm(L);
     const sz = bovenStraatzandMm();
     if (L.id === "klinkers" && sz > 0) {
-      return L.label + " " + mm + " + straatzand " + sz;
+      return L.label + " " + mm + " + " + bovenBeddingLabel().toLowerCase() + " " + sz;
     }
     return L.label + " " + mm;
   }
@@ -1098,7 +1660,7 @@
     let html =
       '<div class="field-section">' +
       '<div class="field-section-title">Kies toplaag</div>' +
-      '<p class="field-note">Één laag: klinkers, asfalt of beton.</p>' +
+      '<p class="field-note">Één laag: bestrating, asfalt of beton. Onder bestrating kies je de onderlaag.</p>' +
       '<div class="boven-keuze" role="radiogroup" aria-label="Toplaag">';
     BOVEN_LAGEN.forEach(function (L) {
       const on = bovenLaagAan(L);
@@ -1135,13 +1697,33 @@
         "</div>";
     }
     if (active && active.id === "klinkers") {
+      const bed = bovenBeddingKeuze();
       html +=
         '<div class="field boven-laag-field boven-laag-field--sub">' +
-        '<p class="field-note">Laag tussen klinkers en onderconstructie — schaal in profiel beweegt mee (0–200 mm).</p>' +
+        '<div class="field-section-title">Onderlaag</div>' +
+        '<p class="field-note">Tussen bestrating en onderconstructie — straatzand, drainagemortel of split (0–200 mm).</p>' +
+        '<div class="boven-keuze" role="radiogroup" aria-label="Onderlaag bestrating">';
+      BOVEN_BEDDING.forEach(function (b) {
+        const on = b.id === bed.id;
+        html +=
+          '<label class="boven-keuze-opt' +
+          (on ? " boven-keuze-opt--active" : "") +
+          '">' +
+          '<input type="radio" name="boven-bedding" value="' +
+          b.id +
+          '" data-boven-bedding="1"' +
+          (on ? " checked" : "") +
+          " />" +
+          "<span><strong>" +
+          b.label +
+          "</strong></span></label>";
+      });
+      html +=
+        "</div>" +
         fieldHtml(
           {
             key: BOVEN_STRAATZAND.dikteKey,
-            label: "Dikte straatzand (max 20 cm)",
+            label: "Dikte " + bed.label.toLowerCase() + " (max 20 cm)",
             unit: "mm",
             min: BOVEN_STRAATZAND.min,
             max: BOVEN_STRAATZAND.max,
@@ -1162,7 +1744,7 @@
       "<strong>Onderconstructie:</strong> " +
       onderconstructieOmschrijving() +
       " mm<br>" +
-      "<strong>· Fundering:</strong> " +
+      "<strong>· " + tx("Fundering") + ":</strong> " +
       f.dikteTotaal +
       " mm<br>" +
       "<strong>· " + ogvLabel() + ":</strong> " +
@@ -1247,7 +1829,7 @@
       '-materiaal">' +
       '<div class="field-section-title">' +
       label +
-      (lichtModus ? " · Licht vulmateriaal (BIMS/schuimglas)" : " · Materiaal") +
+      (lichtModus ? " · Licht vulmateriaal (Bims/schuimglas)" : " · Materiaal") +
       "</div>" +
       (lichtModus
         ? '<p class="field-note">Wijzig hier het licht materiaal, niet de druklaag. Of kies ↩ standaard fundering.</p>'
@@ -1285,16 +1867,16 @@
       '<div class="panel-extra">' +
       "<strong>Toplaag:</strong> " +
       (L ? L.label + " · " + bovenLaagMm(L) + " mm" : "geen") +
-      (sz > 0 ? "<br><strong>Straatzand:</strong> " + sz + " mm" : "") +
+      (sz > 0 ? "<br><strong>" + bovenBeddingLabel() + ":</strong> " + sz + " mm" : "") +
       (L && sz > 0
         ? "<br><strong>Bovenconstructie totaal:</strong> " + bovenTopDikteSum() + " mm"
         : "") +
       "<br>" +
       pakketPanelLine() +
       "<br>" +
-      "<strong>Equivalent E:</strong> " +
+      "<strong>Stijfheid bovenconstructie:</strong> " +
       BOVEN_E_EQUIVALENT +
-      " MPa — vaste stijfheid bovenconstructie (geen Romfix)" +
+      " MPa — rekenwaarde voor asfalt/bestrating/beton (geen Romfix)" +
       warn +
       "</div>"
     );
@@ -1315,10 +1897,86 @@
     };
   }
 
+  function formatFactorNl(n) {
+    if (n == null || n === "—") return "—";
+    return String(n).replace(".", ",");
+  }
+
+  /** Duidelijke KPI-kaarten voor print/PDF (geen Excel-kort). */
+  function printKpiCards(r) {
+    const ogvNaam = tx(ogvLabel());
+    const pakketSub = tx(
+      "Bovenconstructie " +
+        r.pk.boven +
+        " mm · fundering " +
+        r.pk.fundering +
+        " mm · " +
+        ogvLabel().toLowerCase() +
+        " " +
+        r.pk.ogv +
+        " mm"
+    );
+    const fundMat = r.fundMateriaal ? "Materiaal: " + r.fundMateriaal + " · " : "";
+    const fund = r.wapeningFund
+      ? {
+          value: r.e.fundOng + " → " + r.e.fundGew + " MPa",
+          sub:
+            fundMat +
+            "Zonder wapening → met wapening · " +
+            formatFactorNl(r.e.fundFac) +
+            "× sterker",
+        }
+      : {
+          value: r.e.fundOng + " MPa",
+          sub: fundMat + "Geen wapening op deze laag",
+        };
+    const ogv = r.wapeningOgv
+      ? {
+          value: r.e.ogvOng + " → " + r.e.ogvGew + " MPa",
+          sub: "Zonder wapening → met wapening · " + formatFactorNl(r.e.ogvFac) + "× sterker",
+        }
+      : {
+          value: r.e.ogvOng + " MPa",
+          sub: "Geen wapening op deze laag",
+        };
+    const w = r.gewicht || gewichtMeta();
+    const deltaAbs = Math.abs(Math.round(w.delta));
+    const gewichtSub =
+      tx("Zelfde hoogte slappe klei") +
+      " " +
+      formatKg(w.kleiKg) +
+      " kg/m² · " +
+      (deltaAbs < 5
+        ? tx("in balans")
+        : w.delta < 0
+          ? formatKg(deltaAbs) + " kg/m² " + tx("lichter")
+          : formatKg(deltaAbs) + " kg/m² " + tx("zwaarder"));
+    return [
+      { label: tx("Pakketdikte"), value: r.pk.totaal + " mm", sub: pakketSub },
+      {
+        label: tx("Gewichtcompensatie"),
+        value: formatKg(w.pakketKg) + " kg/m²",
+        sub: gewichtSub,
+      },
+      { label: tx("Stijfheid fundering"), value: tx(fund.value), sub: tx(fund.sub) },
+      { label: tx("Stijfheid") + " " + ogvNaam.toLowerCase(), value: tx(ogv.value), sub: tx(ogv.sub) },
+    ];
+  }
+
   function renderPakketSummary() {
     if (!pakketSummaryEl) return;
     const pk = pakketMeta();
+    const w = gewichtMeta();
     const m = (pk.totaal / 1000).toFixed(2).replace(".", ",");
+    const deltaAbs = Math.abs(Math.round(w.delta));
+    const gewichtCls =
+      deltaAbs < 5 ? "kpi-chip kpi-chip--balans" : w.delta < 0 ? "kpi-chip kpi-chip--licht" : "kpi-chip kpi-chip--zwaar";
+    const gewichtTxt =
+      deltaAbs < 5
+        ? tx("in balans")
+        : w.delta < 0
+          ? formatKg(deltaAbs) + " kg/m² " + tx("lichter")
+          : formatKg(deltaAbs) + " kg/m² " + tx("zwaarder");
     pakketSummaryEl.innerHTML =
       '<div class="kpi-bar__main">' +
       '<span class="kpi-bar__label">Pakketdikte</span>' +
@@ -1339,6 +1997,19 @@
       ' <strong>' +
       pk.ogv +
       " mm</strong></span>" +
+      '<span class="' +
+      gewichtCls +
+      '" title="' +
+      tx("T.o.v. dezelfde hoogte slappe klei") +
+      " (" +
+      REFERENTIE_KLEI_KG_M3 +
+      ' kg/m³)">' +
+      tx("Gewicht") +
+      " <strong>" +
+      formatKg(w.pakketKg) +
+      " kg/m²</strong> · " +
+      gewichtTxt +
+      "</span>" +
       "</div>";
   }
 
@@ -1394,6 +2065,54 @@
     return s === "vast" || s === "< vast";
   }
 
+  function isBindendMateriaal(key) {
+    const m = materiaalMatch(key);
+    return !!(m && m.bindend);
+  }
+
+  function syncFunderingModusVanMateriaal() {
+    if (isBindendMateriaal("eFundering") || isBindendMateriaal("eDruklaag")) {
+      values.funderingModus = "vast";
+    }
+  }
+
+  function eInFundering() {
+    return isDruklaagActief() ? values.eDruklaag || values.eFundering : values.eFundering;
+  }
+
+  function eWFundering() {
+    const eIn = eInFundering();
+    if (isFunderingVast()) return eIn;
+    const aust = window.austroadsAvg;
+    if (!aust) return eIn;
+    const f = fundMeta(false);
+    const h = f.druklaagAan ? f.drukBasis : f.dikteTotaal;
+    const onder = values.eOgv || values.eOndergrond;
+    return aust(onder, h, eIn);
+  }
+
+  function funderingEwHtml() {
+    const eIn = eInFundering();
+    const eW = eWFundering();
+    const vast = isFunderingVast();
+    const bindend = isBindendMateriaal("eFundering") || isBindendMateriaal("eDruklaag");
+    return (
+      '<div class="field-section">' +
+      '<div class="field-section-title">Stijfheid funderingsaggregaat ongewapend</div>' +
+      '<p class="field-note">' +
+      "<strong>Ongewapend (In)</strong>: " +
+      eIn +
+      " MPa — dat is de cataloguswaarde van het aggregaat, geen tweede rekentak. " +
+      (vast
+        ? "Vast: de berekening gebruikt deze waarde (In = W)."
+        : "Vrij: het programma berekent intern of deze waarde haalbaar is bij deze dikte en ondergrond (W = " +
+          eW +
+          " MPa). Dat is geen invoer en geen voorgestelde ontwerpwaarde.") +
+      (bindend ? " Menggranulaat en andere zelfbindende materialen staan altijd op vast." : "") +
+      "</p></div>"
+    );
+  }
+
   /** Equivalente E per deelzone fundering (Excel: E46 / C26 / D46). */
   function fundSegmentEquivMpa(st, segment) {
     const eCap = isDruklaagActief() ? values.eDruklaag : values.eFundering;
@@ -1446,54 +2165,49 @@
 
   function druklaagSectionHtml(disabled) {
     if (!isDruklaagActief()) return "";
-    const f = fundMeta(wapeningFund);
-    let html =
-      '<div class="field-section druklaag-section">' +
-      '<div class="field-section-title">Druklaag (automatisch)</div>' +
-      '<p class="field-note">Licht vulmateriaal (BIMS/schuimglas) krijgt Romfix SIF 10. Deze druklaag erboven krijgt geogrid (SIF 5), ' +
-      f.drukStackMm +
-      " mm incl. overhoogte.</p>";
-    FIELDS.fund.druklaag.forEach(function (fld) {
-      html += fieldHtml(fld, disabled);
-    });
-    html += materiaalSectionHtml(
-      [{ key: "eDruklaag", label: "E-modulus druklaag", unit: "MPa", min: 30, max: 600, step: 5 }],
-      null
-    );
-    html +=
-      '<p class="field-note">Alleen de druklaag wijzigen laat BIMS/schuimglas staan. Gebruik ↩ terug voor één funderingslaag.</p>';
-    html += exitLichtFunderingBtnHtml();
-    html += "</div>";
-    return html;
+    return lichtDrukDikteSectionHtml();
   }
 
   function fundLichtPanelHtml() {
     const f = fundMeta(wapeningFund);
     return (
-      '<div class="field-section">' +
-      '<div class="field-section-title">Licht fundering</div>' +
-      '<p class="field-note">Automatisch actief bij BIMS of schuimglas. Deze laag is gewapend met Romfix SIF 10 (E\'Grid + R\'Cel). Kies een granulaat of ↩ standaard fundering om terug te gaan.</p>' +
-      (wapeningFund
-        ? '<p class="field-note"><strong>SIF 10</strong> · MIF ' +
-          formatFactor(values.mifLicht || 0) +
-          " · hele laagdikte " +
-          f.lichtDikte +
-          " mm.</p>"
-        : '<p class="field-note">Wapening staat uit — licht vulmateriaal telt dan ongewapend.</p>') +
-      materiaalSectionHtml(FIELDS.fund.materiaal, null) +
+      lichtDrukDikteSectionHtml() +
+      lichtDrukMateriaalHtml() +
+      lichtDrukWapeningHtml(!wapeningFund) +
       exitLichtFunderingBtnHtml() +
-      '<p class="field-note">Dikte licht laag: <strong>' +
-      f.lichtDikte +
-      " mm</strong> (rest van nominale fundering " +
+      '<p class="field-note">Nominale fundering ' +
       f.basis +
-      " mm na druklaag).</p></div>"
+      " mm = druklaag + schuimglas/Bims.</p>"
     );
   }
 
-  function visualLayerInner(name, mm, mpa) {
+  function kgM3ForVisual(id, cls) {
+    if (id === "grond") return 0;
+    if (id === "boven") {
+      const laag = BOVEN_LAGEN.find(function (L) {
+        return L.cls === cls;
+      });
+      if (laag) return laag.kgM3 || 0;
+      const bed = BOVEN_BEDDING.find(function (b) {
+        return b.cls === cls;
+      });
+      return bed ? bed.kgM3 || 0 : 0;
+    }
+    if (id === "ogv") return kgM3ForKey("eOgv");
+    if (id === "fund-druk") return kgM3ForKey("eDruklaag");
+    if (id === "fund-licht") return kgM3ForKey("eFundering");
+    if (id === "fund") return kgM3ForKey("eFundering");
+    return 0;
+  }
+
+  function visualLayerInner(name, mm, mpa, kgM2) {
     const mmHtml =
       mm != null && mm >= 0
         ? '<span class="visual-layer__mm">' + Math.round(mm) + " mm</span>"
+        : "";
+    const kgHtml =
+      kgM2 != null && kgM2 > 0
+        ? '<span class="visual-layer__kg">' + formatKg(kgM2) + " kg/m²</span>"
         : "";
     const mpaHtml = mpa ? '<span class="visual-layer__mpa">' + mpa + "</span>" : "";
     return (
@@ -1502,19 +2216,39 @@
       "</span>" +
       '<span class="visual-layer__vals">' +
       mmHtml +
+      kgHtml +
       mpaHtml +
       "</span>"
     );
+  }
+
+  function lichtLaagMpaHtml(fundOn, gewState, f) {
+    const vul = mpaVal(f.eLicht);
+    if (!fundOn) return vul + " vul";
+    const gew = mpaVal(gewState.C27 || f.eLicht);
+    if (gew === vul) return vul + " vul";
+    return vul + " vul · " + gew + " gewapend";
+  }
+
+  function drukLaagMpaHtml(fundOn, gewState, f) {
+    const vul = mpaVal(f.eDruk);
+    if (!fundOn || !druklaagHasWapening()) return vul + " vul";
+    const gew = mpaVal(gewState.C26 || f.eDruk);
+    if (gew === vul) return vul + " vul = gewapend";
+    return vul + " vul · " + gew + " gewapend";
   }
 
   function segmentBtn(id, cls, name, mm, mpa, hMm, placeholder) {
     const h = flexMm(hMm);
     const show = h > 0 || placeholder;
     if (!show) return "";
+    const kgM3 = kgM3ForVisual(id, cls);
+    const kgM2 = mm != null && mm > 0 && kgM3 > 0 ? mmToKgM2(mm, kgM3) : null;
     const sel = layerSelected(id) ? " visual-layer--selected" : "";
     const title =
       name +
       (mm != null && mm > 0 ? " · " + Math.round(mm) + " mm" : mm === 0 ? " · 0 mm" : "") +
+      (kgM2 ? " · " + formatKg(kgM2) + " kg/m²" : "") +
       (mpa ? " · " + mpa : "");
     return (
       '<button type="button" class="visual-layer visual-layer--' +
@@ -1532,7 +2266,7 @@
       '" title="' +
       title.replace(/"/g, "&quot;") +
       '">' +
-      visualLayerInner(name, mm, mpa) +
+      visualLayerInner(name, mm, mpa, kgM2) +
       "</button>"
     );
   }
@@ -1559,10 +2293,13 @@
 
   function selectLayer(id) {
     selected = id;
+    markVisited(id);
+    syncOngewapendUi();
     renderPanel();
     renderVisual();
     renderLayerTabs();
     renderTable();
+    applyI18n();
     if (isMobileViewport()) {
       const panel = document.getElementById("panel-input");
       if (panel) {
@@ -1657,24 +2394,24 @@
       f.oh +
       " overhoogte)<br>" +
       (wapeningFund
-        ? "<strong>Standaard hoogte:</strong> " +
-          f.standaardWap +
-          " mm<br><strong>Werkingsdikte:</strong> " +
-          f.wapDikte +
-          " mm (" +
-          f.standaardWap +
-          " + " +
-          WAP_FUNDERING_WERKING_EXTRA +
-          ", max. " +
-          f.dikteTotaal +
-          " mm fundering)" +
-          (f.wapDikte < f.standaardWap + WAP_FUNDERING_WERKING_EXTRA
-            ? " · <em>begrensd door fundering</em>"
-            : "") +
+        ? (f.fundSplit || f.lichtSplit
+            ? rcelSplitNoteHtml(f.druklaagAan ? f.lichtSplit : f.fundSplit)
+            : "<strong>Werkingsdikte:</strong> " +
+              f.wapDikte +
+              " mm (max. " +
+              f.dikteTotaal +
+              " mm fundering)" +
+              (f.wapDikte < f.standaardWap ? " · <em>begrensd door fundering</em>" : "") +
+              "<br>" +
+              (f.ohOng > 0
+                ? '<strong class="warn">Ongewapend:</strong> ' + f.ohOng + " mm overhoogte<br>"
+                : "")) +
+          "<strong>Systeem:</strong> " +
+          romfixSysteemTekst(
+            f.druklaagAan ? lichtWapeningTypeId() : values.wapTypeFund,
+            f.druklaagAan ? f.lichtDikte : f.dikteTotaal
+          ) +
           "<br>" +
-          (f.ohOng > 0
-            ? '<strong class="warn">Ongewapend:</strong> ' + f.ohOng + " mm overhoogte<br>"
-            : "") +
           "<strong>E:</strong> " +
           ong.output.D13 +
           " → " +
@@ -1697,6 +2434,9 @@
       "<strong>E-modulus ondergrond:</strong> " +
       values.eOndergrond +
       " MPa<br>" +
+      (isSlappeOndergrond()
+        ? "<strong>Tip:</strong> bij slappe ondergrond is een verbeterlaag tussen ondergrond en fundering gebruikelijk. Bij draagkrachtig zand laat u die laag op 0 mm.<br>"
+        : "<strong>Verbeterlaag:</strong> standaard 0 mm. Alleen invullen bij slappe ondergrond.<br>") +
       "<strong>Fundering:</strong> " +
       (wapeningFund ? fundOng.output.D13 + " → " + fundGew.output.E13 : fundOng.output.D13) +
       " MPa<br>" +
@@ -1800,7 +2540,7 @@
     let html = '<option value="">— Kies materiaal —</option>';
     if (key === "eFundering" && isDruklaagActief()) {
       html +=
-        '<option value="__exit__|Standaard fundering">↩ Standaard fundering (geen BIMS/schuimglas)</option>';
+        '<option value="__exit__|Standaard fundering">↩ Standaard fundering (geen Bims/schuimglas)</option>';
     }
     list.forEach(function (m) {
       html +=
@@ -1812,7 +2552,9 @@
         m.label +
         " (" +
         m.mpa +
-        " MPa)</option>";
+        " MPa" +
+        (m.kgM3 ? " · " + m.kgM3 + " kg/m³" : "") +
+        ")</option>";
     });
     if (!match) {
       html +=
@@ -1958,20 +2700,56 @@
     });
     html += "</div>";
     if (f.key === "wapFundering" && wapeningFund) {
-      const fmeta = fundMeta(true);
-      html +=
-        '<p class="field-note">Werkingsdikte = ' +
-        v +
-        " + " +
-        WAP_FUNDERING_WERKING_EXTRA +
-        " = <strong>" +
-        fmeta.wapDikte +
-        " mm</strong> (max. fundering " +
-        fmeta.dikteTotaal +
-        " mm).</p>";
+      html += '<p class="field-note">' + werkingsdikteNoteTekst("fund") + "</p>";
     }
     html += "</div>";
     return html;
+  }
+
+  let rangeFocusKey = "";
+
+  function rememberRangeFocus(el) {
+    if (el && el.dataset && el.dataset.key) rangeFocusKey = el.dataset.key;
+  }
+
+  function restoreRangeFocus() {
+    if (!rangeFocusKey) return;
+    const active = document.activeElement;
+    if (active && active.matches && active.matches('input[type="range"]')) return;
+    if (active && active !== document.body && active !== document.documentElement) {
+      const tag = active.tagName;
+      if (tag === "SELECT" || tag === "TEXTAREA") return;
+      if (tag === "INPUT" && active.type !== "range") return;
+      if (active.isContentEditable) return;
+    }
+    const el = document.getElementById("f-" + rangeFocusKey);
+    if (el && !el.disabled) el.focus({ preventScroll: true });
+  }
+
+  function nudgeRangeInput(el, key) {
+    if (!el || el.disabled) return false;
+    const min = Number(el.min);
+    const max = Number(el.max);
+    const step = Number(el.step);
+    const useStep = step > 0 && isFinite(step) ? step : 1;
+    let v = Number(el.value);
+    if (!isFinite(v)) v = isFinite(min) ? min : 0;
+    if (key === "ArrowLeft" || key === "ArrowDown") v -= useStep;
+    else if (key === "ArrowRight" || key === "ArrowUp") v += useStep;
+    else if (key === "PageDown") v -= useStep * 10;
+    else if (key === "PageUp") v += useStep * 10;
+    else if (key === "Home") v = min;
+    else if (key === "End") v = max;
+    else return false;
+    if (isFinite(min) && useStep > 0) {
+      v = min + Math.round((v - min) / useStep) * useStep;
+    }
+    if (isFinite(min)) v = Math.max(min, v);
+    if (isFinite(max)) v = Math.min(max, v);
+    const next = String(v);
+    if (el.value === next) return true;
+    el.value = next;
+    return true;
   }
 
   function fieldHtml(f, disabled) {
@@ -2012,7 +2790,11 @@
       '" />' +
       (f.key === "overhoogte"
         ? '<p class="field-note">Verhoogt de totale funderingdikte (max. werkingsdikte wapening).</p>'
-        : "") +
+        : f.key === "wapFundering"
+          ? '<p class="field-note">' + werkingsdikteNoteTekst("fund") + "</p>"
+          : f.key === "wapOgv"
+            ? '<p class="field-note">' + werkingsdikteNoteTekst("ogv") + "</p>"
+          : "") +
       "</div>"
     );
   }
@@ -2048,7 +2830,7 @@
       if (L.id === "klinkers") {
         fields.push({
           key: BOVEN_STRAATZAND.dikteKey,
-          label: BOVEN_STRAATZAND.label,
+          label: bovenBeddingLabel(),
           unit: "mm",
           min: BOVEN_STRAATZAND.min,
           max: BOVEN_STRAATZAND.max,
@@ -2068,21 +2850,47 @@
     });
     if (!field) return;
     const wasDruklaag = key === "eFundering" ? !!values.druklaagAan : false;
-    values[key] = field.choices
+    const parsed = field.choices
       ? Number(raw)
       : field.step < 1
         ? parseFloat(raw)
         : Number(raw);
+    if (key === "lichtDikte") {
+      const licht = Math.max(LICHT_MIN_MM, Math.min(LICHT_MAX_MM, parsed));
+      const druk = Math.max(
+        DRUKLAAG_MIN_MM,
+        Math.min(DRUKLAAG_MAX_MM, Number(values.druklaagDikte) || DRUKLAAG_DEFAULT_MM)
+      );
+      values.lichtDikte = licht;
+      values.druklaagDikte = druk;
+      values.funderingBasis = Math.min(FUNDERING_BASIS_MAX_MM, licht + druk);
+    } else {
+      values[key] = parsed;
+    }
     if (key === "wapFundering") {
-      values.wapFundering = normalizeWapFundering(values.wapFundering);
+      values.wapFundering = Math.max(50, Math.min(400, Number(values.wapFundering) || 0));
+    }
+    if (key === "rcelHoogte") {
+      const h = Number(values.rcelHoogte);
+      values.rcelHoogte = RCEL_HOOGTE_KEUZES.indexOf(h) >= 0 ? h : RCEL_HOOGTE_DEFAULT;
+      syncWerkingsdikteVanType();
+    }
+    if (key === "funderingBasis" || key === "overhoogte") {
+      syncWerkingsdikteVanType();
     }
     if (key.indexOf("boven") === 0 && key.indexOf("Aan") < 0) {
       syncBovenDikte();
     }
-    const valEl = document.getElementById("v-" + key);
-    const slider = document.getElementById("f-" + key);
-    if (valEl) valEl.textContent = values[key] + " " + field.unit;
-    if (slider) slider.value = values[key];
+    if (key === "funderingBasis" || key === "druklaagDikte" || key === "lichtDikte") {
+      clampDruklaagDiktes();
+      syncDrukLichtSliderDom();
+    }
+    if (!field.choices) {
+      const valEl = document.getElementById("v-" + key);
+      const slider = document.getElementById("f-" + key);
+      if (valEl) valEl.textContent = values[key] + " " + field.unit;
+      if (slider) slider.value = values[key];
+    }
     if (field.choices) {
       const choiceRoot = expertMode ? expertDashboardEl : panelFields;
       if (choiceRoot) {
@@ -2093,23 +2901,30 @@
         });
       }
     }
+    if (key === "eFundering" || key === "eDruklaag") {
+      syncFunderingModusVanMateriaal();
+    }
     if (key === "eFundering") {
       syncDruklaagFromFundering();
-      if (!expertMode) {
+      if (!expertMode && !!values.druklaagAan !== wasDruklaag) {
         invalidateCalcCache();
         render();
+        restoreRangeFocus();
         return;
       }
     }
-    if (key === "funderingBasis" || key === "druklaagDikte") {
-      clampDruklaagDiktes();
-    }
-    if (key === "ogvDikte" && wapeningOgv) {
-      values.wapOgv = values.ogvDikte;
+    if (key === "ogvDikte") {
+      if (!(Number(values.ogvDikte) > 0)) {
+        wapeningOgv = false;
+        values.wapOgv = 0;
+      } else if (wapeningOgv) {
+        syncWerkingsdikteVanType();
+      }
+      if (expertMode) expertDashBuilt = false;
       const wapVal = document.getElementById("v-wapOgv");
       const wapSl = document.getElementById("f-wapOgv");
-      if (wapVal) wapVal.textContent = values.wapOgv + " mm";
-      if (wapSl) wapSl.value = values.wapOgv;
+      if (wapVal) wapVal.textContent = (values.wapOgv || 0) + " mm";
+      if (wapSl) wapSl.value = values.wapOgv || 0;
     }
     if (materiaalListForKey(key).length) {
       syncMateriaalKeuzeFromValues(key);
@@ -2122,14 +2937,10 @@
     invalidateCalcCache();
     if (expertMode) {
       refreshExpertLive();
+      applyI18n();
       return;
     }
-    if (
-      selected === "fund" &&
-      (key === "wapFundering" || key === "funderingBasis" || key === "overhoogte")
-    ) {
-      renderPanel();
-    } else if (selected === "fund") {
+    if (selected === "fund" || selected === "fund-licht" || selected === "fund-druk") {
       const extra = panelFields.querySelector(".panel-extra");
       if (extra) extra.outerHTML = fundPanelExtra();
     }
@@ -2158,6 +2969,7 @@
     renderVisual();
     renderTable();
     renderLayerTabs();
+    applyI18n();
   }
 
   function renderPanel() {
@@ -2167,7 +2979,9 @@
     const wapLayer = panelId === "fund-druk" ? "fund" : panelId;
     const layerWap = wapeningForLayer(wapLayer);
     const hasWap =
-      panelId === "fund-druk" || panelId === "ogv" || (panelId === "fund" && !isDruklaagActief());
+      panelId === "fund-druk" ||
+      (panelId === "ogv" && (values.ogvDikte || 0) > 0) ||
+      (panelId === "fund" && !isDruklaagActief());
 
     panelTitle.textContent = meta ? meta.label : "Laag";
     panelHint.textContent = meta ? meta.hint : "";
@@ -2178,45 +2992,53 @@
     } else if (panelId === "fund-licht") {
       html += fundLichtPanelHtml();
     } else if (panelId === "fund-druk") {
-      html += druklaagSectionHtml(false);
-      html += '<div class="field-section"><div class="field-section-title">Wapening (druklaag)</div>';
-      html += wapeningToggleHtml("fund");
-      html += wapeningTypeHtml("fund", !layerWap);
-      html += mifDisplayHtml("fund", !layerWap);
-      if (!layerWap) {
-        html += '<p class="field-note">Wapening staat uit — druklaag telt dan als ongewapend granulaat, licht vulmateriaal zonder SIF 10.</p>';
-      } else {
-        html +=
-          '<p class="field-note">Geogrid over de hele druklaag (' +
-          fundMeta(true).drukStackMm +
-          " mm). Geen geocel-hoogte op deze laag.</p>";
-      }
-      html += "</div>";
+      html += lichtDrukDikteSectionHtml();
+      html += lichtDrukMateriaalHtml();
+      html += lichtDrukWapeningHtml(!layerWap);
+      html += exitLichtFunderingBtnHtml();
     } else if (groups && groups.dikte && groups.dikte.length) {
       html += sectionHtml("Dikte", groups.dikte, false);
       if (panelId === "fund" && isDruklaagActief()) {
-        html += druklaagSectionHtml(false);
-        html +=
-          '<p class="field-note">Klik <strong>Druklaag</strong> of <strong>Licht fundering</strong> in het profiel voor wapening / materiaal per deel.</p>';
+        html += lichtDrukDikteSectionHtml();
+        html += lichtDrukMateriaalHtml();
+        html += lichtDrukWapeningHtml(!wapeningFund);
       }
+    }
+    if (hasWap && panelId !== "fund-druk") {
+      html += '<div class="field-section"><div class="field-section-title">Wapening</div>';
+      html += wapeningToggleHtml(wapLayer);
+      html += wapeningTypeHtml(wapLayer, !layerWap);
+      if (!layerWap) {
+        html += '<p class="field-note">Wapening staat uit — dikte wordt pas meegenomen als je wapening aanzet.</p>';
+      }
+      html += "</div>";
     }
     if (
       groups &&
       groups.materiaal &&
       groups.materiaal.length &&
       panelId !== "fund-licht" &&
-      panelId !== "fund-druk"
+      panelId !== "fund-druk" &&
+      !(panelId === "fund" && isDruklaagActief())
     ) {
       const matLayer =
         panelId === "fund" || panelId === "ogv" || panelId === "grond" ? panelId : null;
       const lichtModus = panelId === "fund" && isDruklaagActief();
-      const matLabel = lichtModus ? "Licht vulmateriaal (BIMS/schuimglas)" : "Materiaal";
+      const matLabel =
+        panelId === "fund"
+          ? "Materiaal cappinglaag"
+          : lichtModus
+            ? "Licht vulmateriaal (Bims/schuimglas)"
+            : "Materiaal";
       html +=
         '<div class="field-section"><div class="field-section-title">' +
         matLabel +
         "</div>" +
+        (panelId === "fund"
+          ? '<p class="field-note">Soort materiaal legt de ongewapende stijfheid (In) vast. Die gaat mee in de MIF. Boven 250 MPa neemt de extra factor af — de wapening blijft meetellen.</p>'
+          : "") +
         (lichtModus
-          ? '<p class="field-note">Druklaag-materiaal wijzigen laat BIMS/schuimglas in het profiel staan.</p>'
+          ? '<p class="field-note">Druklaag-materiaal wijzigen laat Bims/schuimglas in het profiel staan.</p>'
           : "") +
         groups.materiaal
           .map(function (f) {
@@ -2226,18 +3048,17 @@
         (lichtModus ? exitLichtFunderingBtnHtml() : "") +
         (matLayer ? materiaalEquivalentHtml(matLayer) : "") +
         "</div>";
+      if (panelId === "fund") {
+        html += expertFunderingModusHtml();
+        html += funderingEwHtml();
+      }
     }
     if (hasWap && panelId !== "fund-druk") {
-      html += '<div class="field-section"><div class="field-section-title">Wapening</div>';
-      html += wapeningToggleHtml(wapLayer);
-      html += wapeningTypeHtml(wapLayer, !layerWap);
+      html += '<div class="field-section"><div class="field-section-title">MIF en werkingsdikte</div>';
+      html += mifDisplayHtml(wapLayer, !layerWap);
       wapeningFieldsExceptSif(wapLayer).forEach(function (f) {
         html += fieldHtml(f, !layerWap);
       });
-      html += mifDisplayHtml(wapLayer, !layerWap);
-      if (!layerWap) {
-        html += '<p class="field-note">Wapening staat uit — dikte wordt pas meegenomen als je wapening aanzet.</p>';
-      }
       html += "</div>";
     }
     html +=
@@ -2293,18 +3114,41 @@
     panelFields.querySelectorAll("[data-boven-toplaag]").forEach(function (el) {
       el.addEventListener("change", function () {
         values.bovenToplaag = el.value;
+        if (el.value === "klinkers") {
+          if (!values.bovenBedding) values.bovenBedding = BOVEN_BEDDING_DEFAULT;
+          if (!(values.bovenStraatzand > 0)) values.bovenStraatzand = BOVEN_STRAATZAND.defaultMm;
+        }
         syncBovenDikte();
         render();
       });
     });
 
-    const fields =
+    panelFields.querySelectorAll("[data-boven-bedding]").forEach(function (el) {
+      el.addEventListener("change", function () {
+        values.bovenBedding = el.value;
+        render();
+      });
+    });
+
+    let fields =
       selected === "onder"
         ? FIELDS.fund.materiaal.concat(FIELDS.ogv.materiaal)
         : selected === "fund-licht"
-          ? FIELDS.fund.materiaal
+          ? FIELDS.fund.materiaal.concat([
+              druklaagDikteField(),
+              lichtDikteField(),
+              {
+                key: "eDruklaag",
+                label: "E-modulus druklaag",
+                unit: "MPa",
+                min: 30,
+                max: 600,
+                step: 5,
+              },
+            ])
           : selected === "fund-druk"
             ? FIELDS.fund.druklaag.concat([
+                lichtDikteField(),
                 { key: "eDruklaag", label: "E-modulus druklaag", unit: "MPa", min: 30, max: 600, step: 5 },
               ]).concat(FIELDS.fund.wapening)
             : selected === "fund" ||
@@ -2312,9 +3156,12 @@
                 selected === "boven" ||
                 selected === "grond"
               ? allFieldsForLayer(selected).concat(
-                  selected === "fund" && isDruklaagActief() ? FIELDS.fund.druklaag : []
+                  selected === "fund" && isDruklaagActief()
+                    ? FIELDS.fund.druklaag.concat([lichtDikteField()])
+                    : []
                 )
               : [];
+    fields = fields.concat([rcelHoogteField()]);
 
     panelFields.querySelectorAll("[data-wap-keuze]").forEach(function (el) {
       el.addEventListener("change", function () {
@@ -2330,6 +3177,19 @@
       });
     });
 
+    panelFields.querySelectorAll(".expert-modus-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        if (btn.disabled) return;
+        if (isBindendMateriaal("eFundering") || isBindendMateriaal("eDruklaag")) {
+          values.funderingModus = "vast";
+        } else {
+          values.funderingModus = btn.dataset.modus === "vast" ? "vast" : "vrij";
+        }
+        invalidateCalcCache();
+        render();
+      });
+    });
+
     panelFields.querySelectorAll(".materiaal-select").forEach(function (sel) {
       sel.addEventListener("change", function () {
         if (!sel.dataset.key || !sel.value) return;
@@ -2337,11 +3197,69 @@
       });
     });
 
-    panelFields.querySelectorAll("input[type=range]:not([disabled])").forEach(function (el) {
+    panelFields.querySelectorAll("input[type=range]").forEach(function (el) {
+      el.addEventListener("focus", function () {
+        rememberRangeFocus(el);
+      });
       el.addEventListener("input", function () {
+        if (el.disabled || !el.dataset.key) return;
         applyFieldValue(el.dataset.key, el.value, fields);
       });
+      el.addEventListener("keydown", function (e) {
+        if (el.disabled) return;
+        if (!nudgeRangeInput(el, e.key)) return;
+        e.preventDefault();
+        if (el.dataset.key) applyFieldValue(el.dataset.key, el.value, fields);
+      });
     });
+  }
+
+  function fundRcelGeometrie(f) {
+    if (f.fundSplit) return f.fundSplit;
+    if (typeHasRcel(values.wapTypeFund)) return cellFillSplit(f.dikteTotaal);
+    return null;
+  }
+
+  function fundBandNaam(basisNaam) {
+    const mat = materiaalNaamMpaKey("eFundering");
+    return mat ? basisNaam + " · " + mat : basisNaam;
+  }
+
+  /** Gewapend: cel = fundering, daarboven max 150 mm overhoogte gewapend, rest ongewapend. */
+  function fundProfielBanden(f, fundOn) {
+    if (!fundOn) {
+      return [
+        {
+          name: fundBandNaam(PRESETS[sheet].labels.fund),
+          mm: f.dikteTotaal,
+          gewap: false,
+          kind: "all",
+        },
+      ];
+    }
+    const geo = fundRcelGeometrie(f);
+    if (geo && geo.cell > 0) {
+      const bands = [];
+      if (geo.fillOng > 0) {
+        bands.push({ name: fundBandNaam("Overhoogte · ongewapend"), mm: geo.fillOng, gewap: false, kind: "ong" });
+      }
+      if (geo.fillGew > 0) {
+        bands.push({ name: fundBandNaam("Overhoogte"), mm: geo.fillGew, gewap: true, kind: "vul" });
+      }
+      bands.push({ name: fundBandNaam("Fundering"), mm: geo.cell, gewap: true, kind: "cel" });
+      return bands;
+    }
+    const bands = [];
+    if (f.ohOng > 0) {
+      bands.push({ name: fundBandNaam("Overhoogte · ongewapend"), mm: f.ohOng, gewap: false, kind: "ong" });
+    }
+    if (f.ohGew > 0) {
+      bands.push({ name: fundBandNaam("Overhoogte"), mm: f.ohGew, gewap: true, kind: "vul" });
+    }
+    if (f.basis > 0) {
+      bands.push({ name: fundBandNaam("Fundering"), mm: f.basis, gewap: true, kind: "cel" });
+    }
+    return bands;
   }
 
   function renderFundVisual(fundWap, ogvWap) {
@@ -2360,40 +3278,58 @@
     if (f.druklaagAan) {
       const lichtMat = materiaalMatch("eFundering", MATERIAAL_LAAG);
       const lichtLabel =
-        (lichtMat && lichtMat.label) ||
+        materiaalNaamMpa(lichtMat, f.eLicht) ||
         normalizeLichtFunderingLabel(materiaalKeuze.eFundering) ||
         "Licht fundering";
-      const eqDruk = fundOn
-        ? mpaVal(gew.state.C26 || f.eDruk)
-        : mpaVal(f.eDruk);
-
+      const drukMat = materiaalMatch("eDruklaag", MATERIAAL_DRUKLAAG);
+      const drukMatNaam =
+        materiaalNaamMpa(drukMat, f.eDruk) || "Steenslag/steenmengsels";
+      const drukWapNaam =
+        fundOn && druklaagHasWapening()
+          ? (wapeningTypeById(druklaagWapeningTypeId()) || {}).product || "E'Grid"
+          : "ongewapend";
+      const lichtWapNaam =
+        fundOn && lichtHasWapening()
+          ? (wapeningTypeById(lichtWapeningTypeId()) || {}).product || "R'Cel"
+          : "ongewapend";
       if (f.drukStackMm > 0) {
         parts.push(
           segmentBtn(
             "fund-druk",
             "druk",
-            fundOn ? "Druklaag · geogrid" : "Druklaag",
+            "Druklaag · " + drukMatNaam + " · " + drukWapNaam,
             f.drukStackMm,
-            eqDruk,
+            drukLaagMpaHtml(fundOn, gew.state, f),
             f.drukStackMm,
             placeholder
           )
         );
       }
       if (f.lichtDikte > 0) {
-        const lichtEq = fundOn
-          ? mpaVal(gew.state.C27 || f.eLicht)
-          : mpaVal(f.eLicht);
-        parts.push(
-          segmentBtn(
+        if (fundOn && f.lichtSplit && typeHasRcel(lichtWapeningTypeId())) {
+          appendCellSplitParts(
+            parts,
             "fund-licht",
-            "licht",
-            lichtLabel,
-            f.lichtDikte,
-            lichtEq,
-            f.lichtDikte
-          )
-        );
+            f.lichtSplit,
+            function (b) {
+              if (b.kind === "ong") return mpaVal(f.eLicht) + " vul";
+              return lichtLaagMpaHtml(fundOn, gew.state, f);
+            },
+            { ong: "licht", vul: "licht", cel: "licht" },
+            "Onderlaag · " + lichtLabel
+          );
+        } else {
+          parts.push(
+            segmentBtn(
+              "fund-licht",
+              "licht",
+              "Onderlaag · " + lichtLabel + " · " + lichtWapNaam,
+              f.lichtDikte,
+              lichtLaagMpaHtml(fundOn, gew.state, f),
+              f.lichtDikte
+            )
+          );
+        }
       }
       if (!parts.length) {
         parts.push(
@@ -2402,7 +3338,7 @@
             "druk",
             "Druklaag",
             f.dikteTotaal,
-            eqDruk,
+            drukLaagMpaHtml(fundOn, gew.state, f),
             f.dikteTotaal,
             placeholder
           )
@@ -2412,96 +3348,27 @@
     }
 
     const zoneId = "fund";
-    const zonePrefix = p.labels.fund;
-
-    if (!fundOn) {
-      parts.push(
-        segmentBtn(zoneId, "fund", p.labels.fund, f.dikteTotaal, eqOng, f.dikteTotaal, placeholder)
-      );
-      return visualStack("fund", f.dikteTotaal, parts.join(""), placeholder);
-    }
-
-    if (f.ohOng > 0) {
-      parts.push(
-        segmentBtn(
-          zoneId,
-          "ongew",
-          zonePrefix + " · oh ongew.",
-          f.ohOng,
-          fundOhOngEquivMpa(st, f),
-          f.ohOng
-        )
-      );
-    }
-
-    const restOngHoog = Math.max(0, (st.B25 || 0) - f.ohOng);
-    if (restOngHoog > 0) {
+    const banden = fundProfielBanden(f, fundOn);
+    banden.forEach(function (b) {
+      const mpa = !fundOn
+        ? eqOng
+        : b.kind === "ong"
+          ? fundSegmentEquivMpa(st, "ongewTop") || fundOhOngEquivMpa(st, f)
+          : fundSegmentEquivMpa(st, "gewap") || eqGew;
+      const cls = b.gewap ? "gewap" : fundOn ? "ongew" : b.kind === "cel" ? "fund" : "ongew";
+      parts.push(segmentBtn(zoneId, cls, b.name, b.mm, mpa, b.mm, placeholder && b.kind === "cel"));
+    });
+    if (!parts.length) {
       parts.push(
         segmentBtn(
           zoneId,
-          "ongew",
-          zonePrefix + " · ongew. boven",
-          Math.round(restOngHoog),
-          fundSegmentEquivMpa(st, "ongewTop"),
-          restOngHoog
+          fundOn ? "gewap" : "fund",
+          fundBandNaam(fundOn ? "Fundering" : p.labels.fund),
+          f.dikteTotaal,
+          fundOn ? eqGew : eqOng,
+          f.dikteTotaal,
+          placeholder
         )
-      );
-    }
-
-    if (f.ohGew > 0 && (st.B26 || 0) > 0) {
-      parts.push(
-        segmentBtn(
-          zoneId,
-          "gewap",
-          zonePrefix + " · oh gew.",
-          f.ohGew,
-          fundSegmentEquivMpa(st, "gewap"),
-          f.ohGew
-        )
-      );
-    }
-
-    const basisGew = Math.max(0, (st.B26 || 0) - f.ohGew);
-    if (basisGew > 0) {
-      parts.push(
-        segmentBtn(
-          zoneId,
-          "gewap",
-          zonePrefix + " · gewapend",
-          Math.round(basisGew),
-          fundSegmentEquivMpa(st, "gewap"),
-          basisGew
-        )
-      );
-    } else if ((st.B26 || 0) > 0 && f.ohGew === 0) {
-      parts.push(
-        segmentBtn(
-          zoneId,
-          "gewap",
-          zonePrefix,
-          Math.round(st.B26),
-          fundSegmentEquivMpa(st, "gewap"),
-          st.B26
-        )
-      );
-    }
-
-    if ((st.B27 || 0) > 0) {
-      parts.push(
-        segmentBtn(
-          zoneId,
-          "ongew",
-          zonePrefix + " · ongew. onder",
-          Math.round(st.B27),
-          fundSegmentEquivMpa(st, "ongewOnder"),
-          st.B27
-        )
-      );
-    }
-
-    if (parts.length === 0) {
-      parts.push(
-        segmentBtn(zoneId, "gewap", zonePrefix, f.dikteTotaal, eqGew, f.dikteTotaal, placeholder)
       );
     }
 
@@ -2515,7 +3382,8 @@
   function renderOgvVisual(fundWap, ogvWap) {
     const fundOn = fundWap !== undefined ? fundWap : wapeningFund;
     const ogvOn = ogvWap !== undefined ? ogvWap : wapeningOgv;
-    const mat = laagMateriaalNaam("eOgv");
+    if (!(Number(values.ogvDikte) > 0)) return "";
+    const mat = materiaalNaamMpaKey("eOgv");
     const label = ogvLabel() + (mat ? " · " + mat : "");
     const ong = calcAt(fundOn, false);
     const gew = calcAt(fundOn, true);
@@ -2589,17 +3457,10 @@
         segmentBtn("boven", L.cls, L.label, laagMm, null, laagMm > 0 ? laagMm : 0, laagMm <= 0 && placeholder)
       );
       const sz = bovenStraatzandMm();
-      if (sz > 0 || (L.id === "klinkers" && placeholder)) {
+      if (L.id === "klinkers") {
+        const bed = bovenBeddingKeuze();
         parts.push(
-          segmentBtn(
-            "boven",
-            "straatzand",
-            BOVEN_STRAATZAND.label,
-            sz,
-            null,
-            sz > 0 ? sz : 0,
-            sz <= 0 && placeholder
-          )
+          segmentBtn("boven", bed.cls, bed.label, sz, null, sz, sz <= 0)
         );
       }
     }
@@ -2635,7 +3496,7 @@
     let html = renderBovenVisual();
     html += renderOnderconstructieVisual(fundWap, ogvWap);
     const grondMm = grondVisualMm();
-    const grondMat = laagMateriaalNaam("eOndergrond");
+    const grondMat = materiaalNaamMpaKey("eOndergrond");
     html += segmentBtn(
       "grond",
       "grond",
@@ -2675,12 +3536,14 @@
       const el = label && label.querySelector(".visual-col-label");
       if (el) {
         el.innerHTML =
-          "Gewapend" +
+          tx("Gewapend") +
           '<span class="visual-col-mpa">' +
           profielConstructieMpaText(wapeningFund, wapeningOgv) +
           "</span>" +
-          '<span class="visual-col-mpa-sub">Fundering / ' +
-          ogvLabel() +
+          '<span class="visual-col-mpa-sub">' +
+          tx("Fundering") +
+          " / " +
+          tx(ogvLabel()) +
           "</span>";
       }
     }
@@ -2689,12 +3552,14 @@
       const el = label && label.querySelector(".visual-col-label");
       if (el) {
         el.innerHTML =
-          "Ongewapend" +
+          tx("Ongewapend") +
           '<span class="visual-col-mpa">' +
           profielConstructieMpaText(false, false) +
           "</span>" +
-          '<span class="visual-col-mpa-sub">Fundering / ' +
-          ogvLabel() +
+          '<span class="visual-col-mpa-sub">' +
+          tx("Fundering") +
+          " / " +
+          tx(ogvLabel()) +
           "</span>";
       }
     }
@@ -2717,6 +3582,8 @@
       ongEl.style.height = hPx + "px";
       ongEl.dataset.totaalMm = String(visualProfielTotaalMm());
       if (bindClicks) bindProfielClicks(ongEl);
+      const col = ongEl.closest(".visual-col");
+      if (col && col.id === "visual-col-ong") col.hidden = !showOngewapend;
     }
     updateVisualColLabels(gewEl, ongEl);
   }
@@ -2763,7 +3630,7 @@
     if (bovenStraatzandMm() > 0) {
       rows.push({
         id: "boven",
-        laag: "↳ " + BOVEN_STRAATZAND.label,
+        laag: "↳ " + bovenBeddingLabel(),
         dikte: String(bovenStraatzandMm()),
         wapMm: "—",
         ong: null,
@@ -2784,7 +3651,10 @@
     });
     rows.push({
       id: "fund",
-      laag: "↳ " + p.labels.fund,
+      laag:
+        "↳ " +
+        p.labels.fund +
+        (materiaalNaamMpaKey("eFundering") ? " · " + materiaalNaamMpaKey("eFundering") : ""),
       dikte: f.basis + " + " + f.oh + " = " + f.dikteTotaal,
       wapMm: wapeningFund && !f.druklaagAan ? f.wapDikte : "—",
       ong: fundOng.output.D13,
@@ -2792,33 +3662,80 @@
       wap: wapeningFund,
       sub: true,
     });
+    if (!f.druklaagAan && wapeningFund) {
+      fundProfielBanden(f, true).forEach(function (b) {
+        rows.push({
+          id: "fund",
+          laag: "↳ ↳ " + b.name,
+          dikte: String(b.mm),
+          wapMm: b.gewap ? b.mm : "—",
+          ong: null,
+          gew: null,
+          wap: b.gewap,
+          sub: true,
+        });
+      });
+    }
     if (f.druklaagAan) {
       const lichtMat = materiaalMatch("eFundering", MATERIAAL_LAAG);
       rows.push(
         {
           id: "fund-druk",
-          laag: "↳ ↳ Druklaag · geogrid",
+          laag:
+            "↳ ↳ Druklaag · " +
+            (materiaalNaamMpa(materiaalMatch("eDruklaag", MATERIAAL_DRUKLAAG), f.eDruk) || "druklaag") +
+            " · " +
+            (wapeningFund && druklaagHasWapening()
+              ? (wapeningTypeById(druklaagWapeningTypeId()) || {}).product || "E'Grid"
+              : "ongewapend"),
           dikte: String(f.drukStackMm),
-          wapMm: wapeningFund ? "geogrid" : "—",
-          ong: fundOng.state.C25 || f.eDruk,
-          gew: fundGew.state.C26 || fundGew.output.E13,
-          wap: wapeningFund,
+          wapMm: wapeningFund && druklaagHasWapening()
+            ? (wapeningTypeById(druklaagWapeningTypeId()) || {}).product || "E'Grid"
+            : "—",
+          ong: f.eDruk,
+          gew: wapeningFund && druklaagHasWapening() ? fundGew.state.C26 || f.eDruk : f.eDruk,
+          wap: wapeningFund && druklaagHasWapening(),
           sub: true,
         },
         {
           id: "fund-licht",
-          laag: "↳ ↳ " + ((lichtMat && lichtMat.label) || "Licht"),
+          laag:
+            "↳ ↳ " +
+            (materiaalNaamMpa(lichtMat, f.eLicht) || "Licht") +
+            " · " +
+            (wapeningFund && lichtHasWapening()
+              ? (wapeningTypeById(lichtWapeningTypeId()) || {}).product || "R'Cel"
+              : "ongewapend"),
           dikte: String(f.lichtDikte),
-          wapMm: "—",
-          ong: fundOng.state.C27 || f.eLicht,
-          gew: fundGew.state.C27 || f.eLicht,
-          wap: wapeningFund,
+          wapMm:
+            wapeningFund && lichtHasWapening()
+              ? f.lichtSplit
+                ? "R'Cel " + f.lichtSplit.cell
+                : (wapeningTypeById(lichtWapeningTypeId()) || {}).product || "R'Cel"
+              : "—",
+          ong: f.eLicht,
+          gew: wapeningFund && lichtHasWapening() ? fundGew.state.C27 || f.eLicht : f.eLicht,
+          wap: wapeningFund && lichtHasWapening(),
           sub: true,
         }
       );
+      if (wapeningFund && f.lichtSplit) {
+        cellSplitBands(f.lichtSplit, "", (lichtMat && lichtMat.label) || "").forEach(function (b) {
+          rows.push({
+            id: "fund-licht",
+            laag: "↳ ↳ ↳ " + b.name,
+            dikte: String(b.mm),
+            wapMm: b.kind === "ong" ? "—" : b.mm,
+            ong: null,
+            gew: null,
+            wap: b.kind !== "ong",
+            sub: true,
+          });
+        });
+      }
     }
-    rows.push(
-      {
+    if ((values.ogvDikte || 0) > 0) {
+      rows.push({
         id: "ogv",
         laag: "↳ " + p.labels.ogv + (laagMateriaalNaam("eOgv") ? " · " + laagMateriaalNaam("eOgv") : ""),
         dikte: String(values.ogvDikte),
@@ -2827,17 +3744,17 @@
         gew: ogvGew.output.E14,
         wap: wapeningOgv,
         sub: true,
-      },
-      {
-        id: "grond",
-        laag: "Ondergrond" + (laagMateriaalNaam("eOndergrond") ? " · " + laagMateriaalNaam("eOndergrond") : ""),
-        dikte: "—",
-        wapMm: "—",
-        ong: values.eOndergrond,
-        gew: values.eOndergrond,
-        wap: false,
-      }
-    );
+      });
+    }
+    rows.push({
+      id: "grond",
+      laag: "Ondergrond" + (laagMateriaalNaam("eOndergrond") ? " · " + laagMateriaalNaam("eOndergrond") : ""),
+      dikte: "—",
+      wapMm: "—",
+      ong: values.eOndergrond,
+      gew: values.eOndergrond,
+      wap: false,
+    });
 
     tbody.innerHTML = rows
       .map(function (r) {
@@ -2859,11 +3776,11 @@
           r.dikte +
           '</td><td class="num">' +
           r.wapMm +
-          '</td><td class="num">' +
+          '</td><td class="num td-ong">' +
           (hasE ? r.ong + " MPa" : "—") +
           '</td><td class="num">' +
           (hasE ? (r.wap ? r.gew : r.ong) + " MPa" : "—") +
-          '</td><td class="num factor">' +
+          '</td><td class="num factor td-ong">' +
           (r.wap ? fac + "×" : "—") +
           "</td></tr>"
         );
@@ -2914,8 +3831,10 @@
       .concat(FIELDS.fund.dikte)
       .concat(FIELDS.fund.materiaal)
       .concat(FIELDS.fund.druklaag)
+      .concat([lichtDikteField()])
       .concat([{ key: "eDruklaag", label: "E-modulus druklaag", unit: "MPa", min: 30, max: 600, step: 5 }])
       .concat(FIELDS.fund.wapening)
+      .concat([rcelHoogteField()])
       .concat(FIELDS.ogv.dikte)
       .concat(FIELDS.ogv.materiaal)
       .concat(FIELDS.ogv.wapening)
@@ -2943,18 +3862,26 @@
 
   function expertFunderingModusHtml() {
     const vast = isFunderingVast();
+    const bindend = isBindendMateriaal("eFundering") || isBindendMateriaal("eDruklaag");
     return (
       '<div class="field-section">' +
-      '<div class="field-section-title">Fundering modus (F13)</div>' +
-      '<div class="expert-modus-btns" role="group" aria-label="Fundering modus">' +
+      '<div class="field-section-title">Rekenwijze ongewapende stijfheid</div>' +
+      '<div class="expert-modus-btns" role="group" aria-label="Rekenwijze">' +
       '<button type="button" class="expert-modus-btn' +
       (!vast ? " expert-modus-btn--active" : "") +
-      '" data-modus="vrij">Vrij</button>' +
+      '" data-modus="vrij"' +
+      (bindend ? " disabled" : "") +
+      ">Vrij</button>" +
       '<button type="button" class="expert-modus-btn' +
       (vast ? " expert-modus-btn--active" : "") +
       '" data-modus="vast">Vast</button>' +
       "</div>" +
-      '<p class="field-note">Vast: D13 = vulmateriaal E. Vrij: volledige Excel-keten.</p></div>'
+      '<p class="field-note">' +
+      (vast
+        ? "Vast: het programma rekent met de door u ingevulde ongewapende stijfheid van de fundering. SIF doet dan niet mee (intern SIF 99,9)."
+        : "Vrij: het programma toetst of die ongewapende stijfheid voldoet bij deze laagdikte en ondergrond. Alleen voor ongebonden materialen.") +
+      (bindend ? " Menggranulaat en andere zelfbindende materialen staan altijd op vast." : "") +
+      "</p></div>"
     );
   }
 
@@ -3105,8 +4032,18 @@
       ]) +
       expertCalcGroup("Wapening & factoren", [
         expertCalcRow("Fundering — configuratie", wapeningTypeLabel(values.wapTypeFund), ""),
+        expertCalcRow(
+          "Licht — configuratie",
+          isDruklaagActief() ? wapeningTypeLabel(lichtWapeningTypeId()) : "—",
+          ""
+        ),
         expertCalcRow("OGV — configuratie", wapeningTypeLabel(values.wapTypeOgv), ""),
         expertCalcRow("D19 · " + SIF_NAME + " (SIF)", formatFactor(values.sifFundering), ""),
+        expertCalcRow(
+          "Licht SIF",
+          isDruklaagActief() ? formatFactor(values.sifLicht) : "—",
+          ""
+        ),
         expertCalcRow("D20 · " + SIF_NAME + " (SIF)", formatFactor(values.sifOgv), ""),
         expertCalcRow("E19 · " + MIF_NAME + " (MIF)", values.mifFundering, ""),
         expertCalcRow("E20 · " + MIF_NAME + " (MIF)", values.mifOgv, ""),
@@ -3138,8 +4075,9 @@
       expertCalcGroup("Fundering zones (mm)", [
         expertCalcRow("B25 ongew.", Math.round(st.B25), "mm"),
         expertCalcRow("B26 gewap.", Math.round(st.B26), "mm"),
-        expertCalcRow("oh ongew.", f.ohOng, "mm"),
-        expertCalcRow("oh gewap.", f.ohGew, "mm"),
+        expertCalcRow("R'Cel", f.fundSplit ? f.fundSplit.cell : f.lichtSplit ? f.lichtSplit.cell : "—", "mm"),
+        expertCalcRow("vulling gewap.", f.fundSplit ? f.fundSplit.fillGew : f.lichtSplit ? f.lichtSplit.fillGew : f.ohGew, "mm"),
+        expertCalcRow("ongew. boven", f.fundSplit ? f.fundSplit.fillOng : f.lichtSplit ? f.lichtSplit.fillOng : f.ohOng, "mm"),
       ]) +
       expertCalcGroup("Equivalente E — fundering", [
         expertCalcRow("D13 zonder wap.", fundOng.output.D13, "MPa"),
@@ -3213,7 +4151,7 @@
       '<div class="expert-slider-grid">' +
       expertSliderCard(
         "Bovenconstructie",
-        "E≈" + BOVEN_E_EQUIVALENT + " MPa (vast) · " + bovenOmschrijving(),
+        "Stijfheid toplaag " + BOVEN_E_EQUIVALENT + " MPa (asfalt/bestrating/beton) · " + bovenOmschrijving(),
         bovenLagenSectionHtml(),
         "boven"
       ) +
@@ -3224,53 +4162,61 @@
           f.dikteTotaal +
           " mm" +
           (f.druklaagAan ? " · licht " + f.lichtDikte + " + druk " + f.drukBasis : ""),
-        expertFunderingModusHtml() +
-          sectionHtml("Dikte", FIELDS.fund.dikte, false) +
+        sectionHtml("Dikte", FIELDS.fund.dikte, false) +
+          (f.druklaagAan ? lichtDrukDikteSectionHtml() : "") +
           (f.druklaagAan
-            ? '<div class="field-section"><div class="field-section-title">Licht vulmateriaal</div>' +
-              FIELDS.fund.materiaal
-                .map(function (fld) {
-                  return materiaalFieldHtml(fld);
-                })
-                .join("") +
-              '<p class="field-note">Licht laag: <strong>' +
-              f.lichtDikte +
-              " mm</strong></p></div>" +
-              druklaagSectionHtml(false)
+            ? '<div data-expert-wap-section="fund">' +
+              expertWapeningToggleHtml("fund") +
+              lichtDrukWapeningHtml(!wapeningFund, { includeToggle: false }) +
+              "</div>"
+            : '<div class="field-section" data-expert-wap-section="fund">' +
+              '<div class="field-section-title">Wapening</div>' +
+              expertWapeningToggleHtml("fund") +
+              wapeningTypeHtml("fund", !wapeningFund) +
+              "</div>") +
+          (f.druklaagAan
+            ? lichtDrukMateriaalHtml()
             : materiaalSectionHtml(FIELDS.fund.materiaal, "fund")) +
-          '<div class="field-section" data-expert-wap-section="fund">' +
-          '<div class="field-section-title">' +
-          (f.druklaagAan ? "Wapening (SIF 10 licht + geogrid druklaag)" : "Wapening") +
-          "</div>" +
-          expertWapeningToggleHtml("fund") +
-          wapeningTypeHtml("fund", !wapeningFund) +
+          expertFunderingModusHtml() +
+          funderingEwHtml() +
+          '<div class="field-section">' +
+          '<div class="field-section-title">MIF en werkingsdikte</div>' +
+          mifDisplayHtml("fund", !wapeningFund) +
           (f.druklaagAan
-            ? '<p class="field-note">Geogrid over de hele druklaag; SIF 10 op BIMS/schuimglas. Geen geocel-hoogte.</p>'
+            ? ""
             : wapeningFieldsExceptSif("fund")
                 .map(function (fld) {
                   return fieldHtml(fld, !wapeningFund);
                 })
                 .join("")) +
-          mifDisplayHtml("fund", !wapeningFund) +
           "</div>",
         "fund"
       ) +
       expertSliderCard(
         ogvLabel(),
-        p.labels.ogv + " · " + values.ogvDikte + " mm",
+        p.labels.ogv +
+          " · " +
+          values.ogvDikte +
+          " mm" +
+          ((values.ogvDikte || 0) > 0 ? "" : " — alleen bij slappe ondergrond"),
         sectionHtml("Dikte", FIELDS.ogv.dikte, false) +
-          materiaalSectionHtml(FIELDS.ogv.materiaal, "ogv") +
-          '<div class="field-section" data-expert-wap-section="ogv">' +
-          '<div class="field-section-title">Wapening</div>' +
-          expertWapeningToggleHtml("ogv") +
-          wapeningTypeHtml("ogv", !wapeningOgv) +
-          wapeningFieldsExceptSif("ogv")
-            .map(function (fld) {
-              return fieldHtml(fld, !wapeningOgv);
-            })
-            .join("") +
-          mifDisplayHtml("ogv", !wapeningOgv) +
-          "</div>",
+          ((values.ogvDikte || 0) > 0
+            ? '<div class="field-section" data-expert-wap-section="ogv">' +
+              '<div class="field-section-title">Wapening</div>' +
+              expertWapeningToggleHtml("ogv") +
+              wapeningTypeHtml("ogv", !wapeningOgv) +
+              "</div>" +
+              materiaalSectionHtml(FIELDS.ogv.materiaal, "ogv") +
+              '<div class="field-section">' +
+              '<div class="field-section-title">MIF en werkingsdikte</div>' +
+              mifDisplayHtml("ogv", !wapeningOgv) +
+              wapeningFieldsExceptSif("ogv")
+                .map(function (fld) {
+                  return fieldHtml(fld, !wapeningOgv);
+                })
+                .join("") +
+              "</div>"
+            : '<p class="field-note">0 mm: geen tussenlaag. Bij slappe klei of veen vult u hier een verbeterlaag in.</p>'),
         "ogv"
       ) +
       expertSliderCard(
@@ -3283,9 +4229,10 @@
       ) +
       "</div></section></div>" +
       '<section class="expert-panel expert-panel--calc">' +
-      '<h3 class="expert-panel__title">Live berekening</h3>' +
-      '<p class="expert-panel__sub">Excel-cellen en tussenstappen · werkt direct mee met sliders</p>' +
-      '<div id="expert-calc-live" class="expert-calc-grid"></div></section>' +
+      "<details>" +
+      '<summary class="expert-panel__title">Tussenstappen (alleen voor controle)</summary>' +
+      '<p class="expert-panel__sub">Celverwijzingen voor eigenaar/ontwikkelaar — niet nodig voor de gebruiker.</p>' +
+      '<div id="expert-calc-live" class="expert-calc-grid"></div></details></section>' +
       '<section class="expert-panel expert-panel--table">' +
       '<h3 class="expert-panel__title">Stijfheidstabel</h3>' +
       '<div class="table-wrap"><table class="table" id="expert-table">' +
@@ -3334,13 +4281,41 @@
     });
     const constructieEl = document.getElementById("constructie-type");
     if (constructieEl) constructieEl.value = values.constructieType;
-    ["fund", "ogv"].forEach(function (layer) {
+    ["fund", "ogv", "fund-licht"].forEach(function (layer) {
       const sel = document.getElementById("wap-type-" + layer);
       const note = document.getElementById("wap-type-note-" + layer);
       const typeKey = wapeningTypeKey(layer);
       const sifKey = sifKeyForLayer(layer);
-      const cur = wapeningTypeById(values[typeKey]);
-      if (sel) sel.value = normalizeWapeningId(values[typeKey] || WAPENING_TYPE_DEFAULT);
+      const allowed = wapeningTypesForLayer(layer);
+      const curType = normalizeWapeningId(
+        layer === "fund" && isDruklaagActief()
+          ? WAPENING_DRUKLAAG_TYPE
+          : layer === "fund-licht"
+            ? lichtWapeningTypeId()
+            : values[typeKey] || WAPENING_TYPE_DEFAULT
+      );
+      const cur = wapeningTypeById(curType);
+      if (sel) {
+        sel.innerHTML = allowed
+          .map(function (t) {
+            return (
+              '<option value="' +
+              t.id +
+              '"' +
+              (curType === t.id ? " selected" : "") +
+              ">" +
+              wapeningOptionLabel(t) +
+              "</option>"
+            );
+          })
+          .join("");
+        sel.value = curType;
+        sel.disabled =
+          allowed.length === 1 ||
+          (layer === "fund" && !wapeningFund) ||
+          (layer === "ogv" && !wapeningOgv) ||
+          (layer === "fund-licht" && !wapeningFund);
+      }
       if (note) {
         note.innerHTML =
           sifFieldLabel(layer) +
@@ -3361,16 +4336,7 @@
     const note = wapField.closest(".field");
     if (!note) return;
     const fmeta = fundMeta(true);
-    const html =
-      '<p class="field-note">Werkingsdikte = ' +
-      values.wapFundering +
-      " + " +
-      WAP_FUNDERING_WERKING_EXTRA +
-      " = <strong>" +
-      fmeta.wapDikte +
-      " mm</strong> (max. " +
-      fmeta.dikteTotaal +
-      " mm).</p>";
+    const html = '<p class="field-note">' + werkingsdikteNoteTekst("fund") + "</p>";
     const oldNote = note.querySelector(".field-note");
     if (oldNote) oldNote.outerHTML = html;
     else note.insertAdjacentHTML("beforeend", html);
@@ -3388,7 +4354,7 @@
     const p = PRESETS[sheet];
     const f = fundMeta(wapeningFund);
     const subs = {
-      boven: "E≈" + BOVEN_E_EQUIVALENT + " MPa (vast) · " + bovenOmschrijving(),
+      boven: "Stijfheid toplaag " + BOVEN_E_EQUIVALENT + " MPa · " + bovenOmschrijving(),
       fund: p.labels.fund + " · totaal " + f.dikteTotaal + " mm",
       ogv: p.labels.ogv + " · " + values.ogvDikte + " mm",
     };
@@ -3429,8 +4395,14 @@
       }
       const modus = e.target.closest("[data-modus]");
       if (modus) {
-        values.funderingModus = modus.dataset.modus === "vast" ? "vast" : "vrij";
-        refreshExpertLive();
+        if (modus.disabled) return;
+        if (isBindendMateriaal("eFundering") || isBindendMateriaal("eDruklaag")) {
+          values.funderingModus = "vast";
+        } else {
+          values.funderingModus = modus.dataset.modus === "vast" ? "vast" : "vrij";
+        }
+        expertDashBuilt = false;
+        render();
       }
     });
 
@@ -3453,7 +4425,16 @@
       }
       if (el.matches("[data-boven-toplaag]")) {
         values.bovenToplaag = el.value;
+        if (el.value === "klinkers") {
+          if (!values.bovenBedding) values.bovenBedding = BOVEN_BEDDING_DEFAULT;
+          if (!(values.bovenStraatzand > 0)) values.bovenStraatzand = BOVEN_STRAATZAND.defaultMm;
+        }
         syncBovenDikte();
+        refreshExpertLive();
+        return;
+      }
+      if (el.matches("[data-boven-bedding]")) {
+        values.bovenBedding = el.value;
         refreshExpertLive();
         return;
       }
@@ -3479,6 +4460,20 @@
       if (el.matches('input[type="range"]') && !el.disabled && el.dataset.key) {
         applyFieldValue(el.dataset.key, el.value, expertAllFields());
       }
+    });
+
+    expertDashboardEl.addEventListener("focusin", function (e) {
+      if (e.target && e.target.matches && e.target.matches('input[type="range"]')) {
+        rememberRangeFocus(e.target);
+      }
+    });
+
+    expertDashboardEl.addEventListener("keydown", function (e) {
+      const el = e.target;
+      if (!el || !el.matches || !el.matches('input[type="range"]') || el.disabled) return;
+      if (!nudgeRangeInput(el, e.key)) return;
+      e.preventDefault();
+      if (el.dataset.key) applyFieldValue(el.dataset.key, el.value, expertAllFields());
     });
   }
 
@@ -3530,7 +4525,7 @@
     document.body.classList.toggle("expert-mode", expertMode);
     if (expertToggleEl) {
       expertToggleEl.setAttribute("aria-pressed", expertMode ? "true" : "false");
-      expertToggleEl.textContent = expertMode ? "Standaard modus" : "Expert mode";
+      expertToggleEl.textContent = expertMode ? tx("Standaard modus") : tx("Expert mode");
     }
     if (expertDashboardEl) expertDashboardEl.hidden = !expertMode;
     if (standardViewEl) standardViewEl.hidden = expertMode;
@@ -3552,6 +4547,7 @@
   function render() {
     syncSheetFromInvoer();
     normalizeMateriaalKeuzeAliases();
+    syncFunderingModusVanMateriaal();
     syncDruklaagFromFundering();
     syncMifFromWapening();
     invalidateCalcCache();
@@ -3561,14 +4557,18 @@
       } else {
         refreshExpertLive();
       }
+      applyI18n();
       return;
     }
     expertDashBuilt = false;
+    markVisited(selected);
+    syncOngewapendUi();
     renderPakketSummary();
     renderTable();
     renderLayerTabs();
     renderVisual();
     renderPanel();
+    applyI18n();
   }
 
   if (expertToggleEl) {
@@ -3620,12 +4620,28 @@
     if (!tableWrapEl || !tableToggleEl) return;
     tableWrapEl.hidden = !open;
     tableToggleEl.setAttribute("aria-expanded", open ? "true" : "false");
-    tableToggleEl.textContent = open ? "Inklappen" : "Uitklappen";
+    tableToggleEl.textContent = open ? tx("Inklappen") : tx("Uitklappen");
   }
 
   if (tableToggleEl) {
     tableToggleEl.addEventListener("click", function () {
       setTableOpen(tableWrapEl && tableWrapEl.hidden);
+    });
+  }
+
+  const ongewapendToggleEl = document.getElementById("toggle-ongewapend");
+  if (ongewapendToggleEl) {
+    ongewapendToggleEl.addEventListener("change", function () {
+      if (!invoerCompleet()) {
+        ongewapendToggleEl.checked = false;
+        showOngewapend = false;
+        return;
+      }
+      showOngewapend = !!ongewapendToggleEl.checked;
+      syncOngewapendUi();
+      renderVisual();
+      renderTable();
+      applyI18n();
     });
   }
 
@@ -3635,6 +4651,7 @@
     resizeTimer = setTimeout(function () {
       renderVisual();
       if (expertMode) renderExpertVisual();
+      applyI18n();
     }, 150);
   });
 
@@ -3688,6 +4705,13 @@
       mk.eOgv || "",
       mk.eOndergrond || "",
       projectNaam().replace(/\|/g, "/"),
+      v.wapTypeLicht || "",
+      numOr(v.sifLicht, 0),
+      showOngewapend ? "1" : "0",
+      numOr(v.rcelHoogte, RCEL_HOOGTE_DEFAULT),
+      bovenBeddingId(),
+      v.funderingModus || "vrij",
+      mk.eDruklaag || "",
     ].join("|");
   }
 
@@ -3709,7 +4733,7 @@
     values.eFundering = Number(p[13]) || 0;
     values.eOgv = Number(p[14]) || 0;
     values.eOndergrond = Number(p[15]) || 0;
-    values.wapFundering = Number(p[16]) || 0;
+    values.wapFundering = normalizeWapFundering(Number(p[16]) || 0);
     values.wapOgv = Number(p[17]) || 0;
     values.sifFundering = Number(p[18]) || 0;
     values.sifOgv = Number(p[19]) || 0;
@@ -3722,14 +4746,45 @@
       eFundering: p[25] || "",
       eOgv: p[26] || "",
       eOndergrond: p[27] || "",
+      eDruklaag: p[35] || "",
     };
     if (p[28]) {
       const el = document.getElementById("project_naam");
       if (el) el.value = p[28];
     }
+    if (p[29]) values.wapTypeLicht = normalizeWapeningId(p[29]);
+    if (p[30] !== undefined && p[30] !== "") values.sifLicht = Number(p[30]) || values.sifLicht;
+    if (p[31] === "1") {
+      showOngewapend = true;
+      visitedGroups.grond = visitedGroups.ogv = visitedGroups.fund = visitedGroups.boven = true;
+    }
+    if (p[32] !== undefined && p[32] !== "") {
+      const h = Number(p[32]);
+      values.rcelHoogte = RCEL_HOOGTE_KEUZES.indexOf(h) >= 0 ? h : RCEL_HOOGTE_DEFAULT;
+    } else if (values.rcelHoogte == null) {
+      values.rcelHoogte = RCEL_HOOGTE_DEFAULT;
+    }
+    if (p[33]) {
+      values.bovenBedding = BOVEN_BEDDING.some(function (b) {
+        return b.id === p[33];
+      })
+        ? p[33]
+        : BOVEN_BEDDING_DEFAULT;
+    } else if (!values.bovenBedding) {
+      values.bovenBedding = BOVEN_BEDDING_DEFAULT;
+    }
+    if (p[34]) {
+      const modus = String(p[34]).trim().toLowerCase();
+      values.funderingModus = modus === "vast" || modus === "< vast" ? "vast" : "vrij";
+    }
     values.bovenDikte =
       (bovenActieveLaag() ? Number(values[bovenActieveLaag().dikteKey]) || 0 : 0) +
       (Number(values.bovenStraatzand) || 0);
+    syncFunderingModusVanMateriaal();
+    visitedGroups.grond = true;
+    visitedGroups.ogv = true;
+    visitedGroups.fund = true;
+    visitedGroups.boven = true;
     return true;
   }
 
@@ -3747,12 +4802,25 @@
   }
 
   function shareUrl() {
-    const u = new URL(location.href.split("#")[0]);
-    u.hash = "c=" + encodeURIComponent(compactState());
+    const u = new URL(location.href);
+    u.hash = "";
+    u.searchParams.delete("s");
+    u.searchParams.set("c", compactState());
     return u.toString();
   }
 
   function restoreFromUrl() {
+    try {
+      const u = new URL(location.href);
+      const qc = u.searchParams.get("c");
+      if (qc && applyCompact(qc)) return true;
+      const qs = u.searchParams.get("s");
+      if (qs) {
+        applyState(JSON.parse(qs));
+        syncFunderingModusVanMateriaal();
+        return true;
+      }
+    } catch (e) {}
     const raw = location.hash.replace(/^#/, "");
     if (raw.indexOf("c=") === 0) {
       try {
@@ -3764,6 +4832,7 @@
     if (raw.indexOf("s=") === 0) {
       try {
         applyState(JSON.parse(decodeURIComponent(raw.slice(2))));
+        syncFunderingModusVanMateriaal();
         return true;
       } catch (e) {
         return false;
@@ -3816,6 +4885,118 @@
     return materiaalKeuze[key] || "";
   }
 
+  function materiaalNaamMpa(m, eFallback) {
+    if (!m) {
+      const e = Number(eFallback) || 0;
+      return e ? e + " MPa" : "";
+    }
+    return m.label + " (" + m.mpa + " MPa)";
+  }
+
+  function materiaalNaamMpaKey(key) {
+    const m = materiaalMatch(key);
+    if (m) return materiaalNaamMpa(m);
+    const naam = materiaalKeuze[key] || "";
+    const e = Number(values[key]) || 0;
+    if (naam && e) return naam + " (" + e + " MPa)";
+    if (naam) return naam;
+    return e ? e + " MPa" : "";
+  }
+
+  function kgM3ForKey(key) {
+    const m = materiaalMatch(key);
+    return m && m.kgM3 ? m.kgM3 : 0;
+  }
+
+  function mmToKgM2(mm, kgM3) {
+    return ((Number(mm) || 0) / 1000) * (Number(kgM3) || 0);
+  }
+
+  function gewichtMeta() {
+    const f = fundMeta(wapeningFund);
+    const regels = [];
+    const L = bovenActieveLaag();
+    if (L) {
+      regels.push({ naam: L.label, mm: bovenLaagMm(L), kgM3: L.kgM3 || 0 });
+    }
+    if (L && L.id === "klinkers") {
+      const bed = bovenBeddingKeuze();
+      regels.push({ naam: bed.label, mm: bovenStraatzandMm(), kgM3: bed.kgM3 || 0 });
+    }
+    if (f.druklaagAan) {
+      regels.push({
+        naam: materiaalNaamMpa(materiaalMatch("eDruklaag", MATERIAAL_DRUKLAAG), f.eDruk) || "Druklaag",
+        mm: f.drukStackMm,
+        kgM3: kgM3ForKey("eDruklaag"),
+      });
+      regels.push({
+        naam: materiaalNaamMpa(materiaalMatch("eFundering", MATERIAAL_LAAG), f.eLicht) || "Licht",
+        mm: f.lichtDikte,
+        kgM3: kgM3ForKey("eFundering"),
+      });
+    } else {
+      regels.push({
+        naam: materiaalNaamMpaKey("eFundering") || tx("Fundering"),
+        mm: f.dikteTotaal,
+        kgM3: kgM3ForKey("eFundering"),
+      });
+    }
+    const ogvMm = Number(values.ogvDikte) || 0;
+    if (ogvMm > 0) {
+      regels.push({
+        naam: materiaalNaamMpaKey("eOgv") || ogvLabel(),
+        mm: ogvMm,
+        kgM3: kgM3ForKey("eOgv"),
+      });
+    }
+    const pakketKg = regels.reduce(function (sum, r) {
+      return sum + mmToKgM2(r.mm, r.kgM3);
+    }, 0);
+    const hoogte = pakketMeta().totaal;
+    const kleiKg = mmToKgM2(hoogte, REFERENTIE_KLEI_KG_M3);
+    const delta = pakketKg - kleiKg;
+    return {
+      regels: regels,
+      pakketKg: pakketKg,
+      kleiKg: kleiKg,
+      delta: delta,
+      hoogte: hoogte,
+    };
+  }
+
+  function formatKg(n) {
+    const v = Math.round(n);
+    return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  }
+
+  function infillInCelTekst(key) {
+    const naam = materiaalLabel(key);
+    const e = Number(values[key]) || 0;
+    if (naam && e) return naam + " · " + e + " MPa";
+    if (naam) return naam;
+    return e ? e + " MPa" : "—";
+  }
+
+  /** Alleen PDF-profiel: gekozen vulmateriaal bij fundering/overhoogte. */
+  function pdfFundLayers(layers) {
+    const mat = laagMateriaalNaam("eFundering");
+    if (!mat) return layers;
+    const fundCombo = PRESETS[sheet].labels.fund;
+    return layers.map(function (L) {
+      const name = L.name || "";
+      if (name.indexOf(mat) !== -1) return L;
+      let next = name;
+      if (name.indexOf(fundCombo) === 0) {
+        next = name.replace(fundCombo, fundCombo + " · " + mat);
+      } else if (name.indexOf("Overhoogte") === 0) {
+        next = name.replace("Overhoogte", "Overhoogte · " + mat);
+      } else if (name.indexOf("Fundering") === 0) {
+        next = name.replace("Fundering", "Fundering · " + mat);
+      }
+      return next === name ? L : Object.assign({}, L, { name: next });
+    });
+  }
+
   function fmtMm(n) {
     return (Number(n) || 0) + " mm";
   }
@@ -3828,11 +5009,9 @@
     if (!meta) return String(mif);
     return (
       String(mif) +
-      " · tabel " +
-      meta.tabel +
-      " (" +
+      " (ondergrond " +
       meta.eOnderbouw +
-      " × " +
+      " MPa × laag " +
       meta.eInfill +
       " MPa)"
     );
@@ -3854,7 +5033,9 @@
         const cs = window.getComputedStyle(el);
         return {
           name: (nameEl && nameEl.textContent.trim()) || "",
-          vals: valsEl ? valsEl.textContent.replace(/\s+/g, " ").trim() : "",
+          vals: valsEl
+            ? valsEl.textContent.replace(/\s+/g, " ").replace(/mm(?=\S)/gi, "mm ").trim()
+            : "",
           mm: parseFloat(el.getAttribute("data-mm")) || 0,
           rgb: parseRgb(cs.backgroundColor),
         };
@@ -3882,6 +5063,7 @@
       renderTable();
       renderPakketSummary();
     }
+    applyI18n();
 
     const p = PRESETS[sheet];
     const f = fundMeta(wapeningFund);
@@ -3910,7 +5092,7 @@
       ],
     ];
     if (bovenStraatzandMm() > 0) {
-      tableRows.push(["  Straatzand", fmtMm(bovenStraatzandMm()), "—", "—", "—", "—"]);
+      tableRows.push(["  " + bovenBeddingLabel(), fmtMm(bovenStraatzandMm()), "—", "—", "—", "—"]);
     }
     tableRows.push([
       "Onderconstructie",
@@ -3921,21 +5103,37 @@
       "—",
     ]);
     tableRows.push([
-      "  " + p.labels.fund,
+      "  " +
+        p.labels.fund +
+        (materiaalNaamMpaKey("eFundering") ? " · " + materiaalNaamMpaKey("eFundering") : ""),
       f.basis + " + " + f.oh + " = " + f.dikteTotaal + " mm",
       wapeningFund ? fmtMm(f.wapDikte) : "—",
       fmtMpa(fundOng.output.D13),
       fmtMpa(wapeningFund ? fundGew.output.E13 : fundOng.output.D13),
       wapeningFund ? factor(fundOng.output.D13, fundGew.output.E13) + "×" : "—",
     ]);
-    tableRows.push([
-      "  " + p.labels.ogv + (laagMateriaalNaam("eOgv") ? " · " + laagMateriaalNaam("eOgv") : ""),
-      fmtMm(values.ogvDikte),
-      wapeningOgv ? fmtMm(values.wapOgv) : "—",
-      fmtMpa(ogvOng.output.D14),
-      fmtMpa(wapeningOgv ? ogvGew.output.E14 : ogvOng.output.D14),
-      wapeningOgv ? factor(ogvOng.output.D14, ogvGew.output.E14) + "×" : "—",
-    ]);
+    if (!f.druklaagAan && wapeningFund) {
+      fundProfielBanden(f, true).forEach(function (b) {
+        tableRows.push([
+          "    " + b.name,
+          fmtMm(b.mm),
+          b.gewap ? fmtMm(b.mm) : "—",
+          "—",
+          "—",
+          "—",
+        ]);
+      });
+    }
+    if ((values.ogvDikte || 0) > 0) {
+      tableRows.push([
+        "  " + p.labels.ogv + (laagMateriaalNaam("eOgv") ? " · " + laagMateriaalNaam("eOgv") : ""),
+        fmtMm(values.ogvDikte),
+        wapeningOgv ? fmtMm(values.wapOgv) : "—",
+        fmtMpa(ogvOng.output.D14),
+        fmtMpa(wapeningOgv ? ogvGew.output.E14 : ogvOng.output.D14),
+        wapeningOgv ? factor(ogvOng.output.D14, ogvGew.output.E14) + "×" : "—",
+      ]);
+    }
     tableRows.push([
       "Ondergrond" + (laagMateriaalNaam("eOndergrond") ? " · " + laagMateriaalNaam("eOndergrond") : ""),
       "—",
@@ -3951,32 +5149,62 @@
       ["Toplaag", bovenL ? bovenL.label + " · " + fmtMm(bovenLaagMm(bovenL)) : "geen"],
     ];
     if (bovenStraatzandMm() > 0) {
-      invoer.push(["Straatzand", fmtMm(bovenStraatzandMm())]);
+      invoer.push([bovenBeddingLabel(), fmtMm(bovenStraatzandMm())]);
     }
-    invoer.push(["Bovenconstructie totaal", fmtMm(pk.boven) + " · vaste equivalente E " + BOVEN_E_EQUIVALENT + " MPa (geen Romfix)"]);
+    invoer.push([
+      "Dikte boven Romfix",
+      fmtMm(pk.boven) +
+        " (bovenkant weg tot bovenkant Romfix-laag) · stijfheid toplaag " +
+        BOVEN_E_EQUIVALENT +
+        " MPa",
+    ]);
     invoer.push(["Fundering nominaal", fmtMm(f.basis)]);
     invoer.push(["Overhoogte", fmtMm(f.oh) + (f.oh > OVERHOOGTE_GEWAP_MAX ? " (gewapend max " + OVERHOOGTE_GEWAP_MAX + " mm)" : "")]);
     invoer.push(["Fundering totaal", fmtMm(f.dikteTotaal)]);
-    invoer.push(["Vulmateriaal fundering", (materiaalLabel("eFundering") ? materiaalLabel("eFundering") + " · " : "") + fmtMpa(values.eFundering)]);
+    invoer.push(["Materiaal in fundering", infillInCelTekst("eFundering")]);
     if (f.druklaagAan) {
       invoer.push(["Licht fundering", fmtMm(f.lichtDikte) + " · " + fmtMpa(f.eLicht)]);
       invoer.push(["Druklaag", fmtMm(f.drukBasis) + " · " + (materiaalKeuze.eDruklaag || "") + " · " + fmtMpa(f.eDruk)]);
     }
-    invoer.push(["Fundering modus (F13)", isFunderingVast() ? "Vast — D13 = vulmateriaal E" : "Vrij — volledige Excel-keten"]);
+    invoer.push([
+      "Rekenwijze ongewapende stijfheid",
+      isFunderingVast()
+        ? "Vast — In = W, SIF doet niet mee"
+        : "Vrij — W volgt uit laagdikte en ondergrond",
+    ]);
+    invoer.push([
+      "Stijfheid funderingsaggregaat ongewapend",
+      fmtMpa(eInFundering()) +
+        (isFunderingVast() ? " (In = W)" : " · intern getoetst W " + fmtMpa(eWFundering()) + " (geen invoer)"),
+    ]);
     invoer.push(["Wapening fundering", wapeningFund ? "Aan · " + (fundType ? wapeningOptionLabel(fundType) : "—") : "Uit"]);
     if (wapeningFund) {
-      invoer.push(["Standaard hoogte wapening", fmtMm(f.standaardWap)]);
-      invoer.push(["Werkingsdikte fundering", fmtMm(f.wapDikte) + " (standaard + " + WAP_FUNDERING_WERKING_EXTRA + " mm, max laag)"]);
-      invoer.push(["SIF fundering (D19)", formatFactor(values.sifFundering) + " · " + SIF_NAME]);
-      invoer.push(["MIF fundering (E19)", mifRegel(mifLookupMeta.fund, values.mifFundering)]);
+      invoer.push(["Systeem", romfixSysteemTekst(values.wapTypeFund, f.dikteTotaal)]);
+      if (typeHasRcel(f.druklaagAan ? lichtWapeningTypeId() : values.wapTypeFund)) {
+        const split = f.druklaagAan ? f.lichtSplit : f.fundSplit;
+        invoer.push(["Hoogte R'Cel", fmtMm(split ? split.cell : rcelHoogteMm())]);
+        invoer.push(["Infill in R'Cel", infillInCelTekst("eFundering")]);
+        if (split && split.fillGew > 0) {
+          invoer.push(["Vulling gewapend boven R'Cel", fmtMm(split.fillGew)]);
+        }
+        if (split && split.fillOng > 0) {
+          invoer.push(["Ongewapend boven R'Cel", fmtMm(split.fillOng)]);
+        }
+      }
+      invoer.push(["Effectieve werkingsdikte fundering", fmtMm(f.wapDikte)]);
+      invoer.push(["SIF fundering", formatFactor(values.sifFundering)]);
+      invoer.push(["MIF fundering", mifRegel(mifLookupMeta.fund, values.mifFundering)]);
     }
     invoer.push([p.labels.ogv, fmtMm(values.ogvDikte)]);
     invoer.push(["Vulmateriaal OGV", (materiaalLabel("eOgv") ? materiaalLabel("eOgv") + " · " : "") + fmtMpa(values.eOgv)]);
     invoer.push(["Wapening OGV", wapeningOgv ? "Aan · " + (ogvType ? wapeningOptionLabel(ogvType) : "—") : "Uit"]);
     if (wapeningOgv) {
       invoer.push(["Werkingsdikte OGV", fmtMm(values.wapOgv)]);
-      invoer.push(["SIF OGV (D20)", formatFactor(values.sifOgv) + " · " + SIF_NAME]);
-      invoer.push(["MIF OGV (E20)", mifRegel(mifLookupMeta.ogv, values.mifOgv)]);
+      if (typeHasRcel(values.wapTypeOgv)) {
+        invoer.push(["Infill in R'Cel (OGV)", infillInCelTekst("eOgv")]);
+      }
+      invoer.push(["SIF OGV", formatFactor(values.sifOgv)]);
+      invoer.push(["MIF OGV", mifRegel(mifLookupMeta.ogv, values.mifOgv)]);
     }
     invoer.push(["Ondergrond", (materiaalLabel("eOndergrond") ? materiaalLabel("eOndergrond") + " · " : "") + fmtMpa(values.eOndergrond)]);
     invoer.push(["Pakketdikte", pk.totaal + " mm (" + pk.omschrijving + ")"]);
@@ -4008,10 +5236,16 @@
       ["E14 met wapening", fmtMpa(ogvGew.output.E14)],
     ];
 
-    return {
+    const report = {
       title: projectNaam() ? "Romfix — " + projectNaam() : "Romfix sterkteberekening",
       project: projectNaam(),
-      date: new Date().toLocaleString("nl-NL"),
+      date: new Date().toLocaleString(
+        window.RomfixI18n && window.RomfixI18n.lang() === "en"
+          ? "en-GB"
+          : window.RomfixI18n && window.RomfixI18n.lang() === "da"
+            ? "da-DK"
+            : "nl-NL"
+      ),
       version: "2.3",
       sheetTab: constructie ? constructie.tab : sheet,
       constructieLabel: constructie ? constructie.label : "",
@@ -4019,6 +5253,8 @@
       f: f,
       wapeningFund: wapeningFund,
       wapeningOgv: wapeningOgv,
+      fundMateriaal: materiaalNaamMpaKey("eFundering") || laagMateriaalNaam("eFundering"),
+      gewicht: gewichtMeta(),
       e: {
         fundOng: fundOng.output.D13,
         fundGew: fundGew.output.E13,
@@ -4032,12 +5268,31 @@
       tableRows: tableRows,
       invoer: invoer,
       excel: excel,
-      layersGew: layersGew,
-      layersOng: layersOng,
+      layersGew: pdfFundLayers(layersGew),
+      layersOng: pdfFundLayers(layersOng),
       share: shareUrl(),
       disclaimer:
-        "Indicatieve berekening volgens Romfix-werkboek v2.3 (Palmer-Barber, Austroads, Thenn + MIF-tabellen). Geen bindende projectberekening. Controleer met ontwerp, verkeersklasse en sondering.",
+        "Indicatieve Romfix-berekening (werkboek v2.3). Geen bindende projectberekening. Controleer met ontwerp, verkeersklasse en sondering.",
     };
+    return localizeReport(report);
+  }
+
+  function localizeReport(r) {
+    if (!window.RomfixI18n || window.RomfixI18n.lang() === "nl") return r;
+    function loc(v, skip) {
+      if (skip) return v;
+      if (typeof v === "string") return window.RomfixI18n.tMix(v);
+      if (Array.isArray(v)) return v.map(function (x) { return loc(x); });
+      if (v && typeof v === "object") {
+        const o = {};
+        Object.keys(v).forEach(function (k) {
+          o[k] = k === "share" || k === "version" || k === "date" || k === "rgb" ? v[k] : loc(v[k]);
+        });
+        return o;
+      }
+      return v;
+    }
+    return loc(r);
   }
 
   function htmlEscape(s) {
@@ -4087,7 +5342,9 @@
       "<h1>" +
       htmlEscape(r.title) +
       "</h1>" +
-      '<p class="print-meta">Romfix B.V. · werkboek v' +
+      '<p class="print-meta">Romfix B.V. · ' +
+      tx("werkboek") +
+      " v" +
       r.version +
       " · " +
       htmlEscape(r.sheetTab) +
@@ -4095,28 +5352,33 @@
       htmlEscape(r.date) +
       "</p>" +
       '<div class="print-kpis">' +
-      '<div class="print-kpi">Pakket<strong>' +
-      r.pk.totaal +
-      " mm</strong>" +
-      r.pk.omschrijving +
+      printKpiCards(r)
+        .map(function (k) {
+          return (
+            '<div class="print-kpi">' +
+            '<span class="print-kpi__label">' +
+            htmlEscape(k.label) +
+            "</span>" +
+            "<strong>" +
+            htmlEscape(k.value) +
+            "</strong>" +
+            '<span class="print-kpi__sub">' +
+            htmlEscape(k.sub) +
+            "</span></div>"
+          );
+        })
+        .join("") +
       "</div>" +
-      '<div class="print-kpi">Fundering E<strong>' +
-      r.e.fundOng +
-      (r.wapeningFund ? " → " + r.e.fundGew : "") +
-      " MPa</strong>" +
-      (r.wapeningFund ? "factor " + r.e.fundFac + "×" : "wapening uit") +
-      "</div>" +
-      '<div class="print-kpi">OGV E<strong>' +
-      r.e.ogvOng +
-      (r.wapeningOgv ? " → " + r.e.ogvGew : "") +
-      " MPa</strong>" +
-      (r.wapeningOgv ? "factor " + r.e.ogvFac + "×" : "wapening uit") +
-      "</div></div>" +
-      "<h2>Profiel gewapend vs ongewapend</h2>" +
+      "<h2>" + tx("Profiel gewapend vs ongewapend") + "</h2>" +
       cloneVisualsHtml() +
-      "<h2>Stijfheidstabel</h2>" +
-      htmlTable(["Laag", "Dikte", "Wapening", "Zonder wapening", "Met wapening", "Factor"], r.tableRows) +
-      "<h2>Toelichting</h2>" +
+      "<h2>" + tx("Stijfheidstabel") + "</h2>" +
+      htmlTable(
+        [tx("Laag"), tx("Dikte"), tx("Wapening"), tx("Zonder wapening"), tx("Met wapening"), tx("Factor")],
+        r.tableRows
+      ) +
+      "<h2>" + tx("Invoer") + "</h2>" +
+      htmlTable([tx("Onderdeel"), tx("Waarde")], r.invoer, true) +
+      "<h2>" + tx("Toelichting") + "</h2>" +
       '<p class="print-note">' +
       htmlEscape(r.disclaimer) +
       "</p>";
@@ -4275,8 +5537,16 @@
       ops = [];
       y = pageH - 36;
     }
+    function startContinuation() {
+      fillRect(0, pageH - 28, pageW, 28, rgb(0.106, 0.165, 0.29));
+      textAt(margin, pageH - 19, 11, tx("Romfix sterkteberekening"), true, "1 1 1");
+      y = pageH - 48;
+    }
     function ensure(h) {
-      if (y - h < 42) flushPage();
+      if (y - h < 42) {
+        flushPage();
+        startContinuation();
+      }
     }
     function rgb(rr, g, b) {
       return rr.toFixed(3) + " " + g.toFixed(3) + " " + b.toFixed(3);
@@ -4369,51 +5639,67 @@
       const maxH = 250;
       let yy = y - 18;
       layers.forEach(function (L) {
-        const h = Math.max(16, (L.mm / totalMm) * maxH);
+        const mm = Number(L.mm) || 0;
+        const h = Math.max(16, (mm / totalMm) * maxH);
+        if (!isFinite(h) || h <= 0) return;
         yy -= h;
+        if (yy < 40) return;
         const col = L.rgb || [0.47, 0.71, 0];
         fillRect(x, yy, 248, h - 1.2, rgb(col[0], col[1], col[2]));
         const dark = col[0] + col[1] + col[2] < 1.45;
         const ink = dark ? "1 1 1" : rgb(0.12, 0.16, 0.23);
-        const nameLines = pdfWrap((L.name || "") + (L.vals ? "  " + L.vals : ""), 8, 236, false);
+        const vals = String(L.vals || "").replace(/mm(?=\S)/gi, "mm ");
+        const nameLines = pdfWrap((L.name || "") + (vals ? "  " + vals : ""), 8, 236, false);
         textAt(x + 6, yy + Math.max(4, h / 2 - 4), 8, nameLines[0], false, ink);
       });
     }
 
     fillRect(0, pageH - 28, pageW, 28, rgb(0.106, 0.165, 0.29));
-    textAt(margin, pageH - 19, 11, "Romfix sterkteberekening", true, "1 1 1");
-    textAt(pageW - margin - 90, pageH - 19, 9, "v" + r.version + "  indicatief", false, "1 1 1");
+    textAt(margin, pageH - 19, 11, tx("Romfix sterkteberekening"), true, "1 1 1");
+    textAt(pageW - margin - 90, pageH - 19, 9, "v" + r.version + "  " + tx("indicatief"), false, "1 1 1");
     y = pageH - 48;
     textAt(margin, y, 16, r.title, true, rgb(0.106, 0.165, 0.29));
     y -= 14;
     para(r.sheetTab + "  ·  " + r.date, 9);
     y -= 6;
 
-    const kpiH = 36;
-    ensure(kpiH + 8);
-    const kpis = [
-      ["Pakket", r.pk.totaal + " mm", r.pk.omschrijving],
-      [
-        "Fundering E",
-        r.e.fundOng + (r.wapeningFund ? " → " + r.e.fundGew : "") + " MPa",
-        r.wapeningFund ? "factor " + r.e.fundFac + "×" : "wapening uit",
-      ],
-      [
-        "OGV E",
-        r.e.ogvOng + (r.wapeningOgv ? " → " + r.e.ogvGew : "") + " MPa",
-        r.wapeningOgv ? "factor " + r.e.ogvFac + "×" : "wapening uit",
-      ],
-    ];
-    kpis.forEach(function (k, i) {
-      const x = margin + i * 172;
-      strokeRect(x, y - kpiH, 164, kpiH, rgb(0.773, 0.804, 0.847));
-      textAt(x + 6, y - 12, 7.5, k[0], false, rgb(0.4, 0.45, 0.5));
-      textAt(x + 6, y - 24, 10, k[1], true, rgb(0.106, 0.165, 0.29));
-      textAt(x + 6, y - 34, 7, k[2], false, rgb(0.3, 0.35, 0.4));
+    const kpis = printKpiCards(r);
+    const kpiW = 250;
+    const kpiGap = 15;
+    const kpiInner = kpiW - 14;
+    const kpiLineH = 9;
+    const kpiBlocks = kpis.map(function (k) {
+      return {
+        label: k.label,
+        value: k.value,
+        lines: pdfWrap(k.sub, 7, kpiInner, false),
+      };
     });
-    y -= kpiH + 10;
+    const kpiH =
+      28 +
+      Math.max.apply(
+        null,
+        kpiBlocks.map(function (b) {
+          return b.lines.length * kpiLineH;
+        })
+      );
+    const kpiRows = Math.ceil(kpiBlocks.length / 2);
+    ensure(kpiRows * (kpiH + 8) + 8);
+    kpiBlocks.forEach(function (k, i) {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const x = margin + col * (kpiW + kpiGap);
+      const top = y - row * (kpiH + 8);
+      strokeRect(x, top - kpiH, kpiW, kpiH, rgb(0.773, 0.804, 0.847));
+      textAt(x + 7, top - 12, 7.5, k.label, false, rgb(0.4, 0.45, 0.5));
+      textAt(x + 7, top - 24, 10, k.value, true, rgb(0.106, 0.165, 0.29));
+      k.lines.forEach(function (ln, li) {
+        textAt(x + 7, top - 34 - li * kpiLineH, 7, ln, false, rgb(0.3, 0.35, 0.4));
+      });
+    });
+    y -= kpiRows * (kpiH + 8) + 4;
 
-    heading("Profiel gewapend vs ongewapend");
+    heading(tx("Profiel gewapend vs ongewapend"));
     const stackTop = y;
     const leftH =
       20 +
@@ -4424,21 +5710,24 @@
         }, 0)
       );
     ensure(270);
-    drawStack(r.layersGew, margin, "Gewapend", r.e.colGew);
-    drawStack(r.layersOng, margin + 275, "Ongewapend", r.e.colOng);
+    drawStack(r.layersGew, margin, tx("Gewapend"), r.e.colGew);
+    drawStack(r.layersOng, margin + 275, tx("Ongewapend"), r.e.colOng);
     y = stackTop - 270;
 
-    heading("Stijfheidstabel");
+    heading(tx("Stijfheidstabel"));
     drawTable(
-      ["Laag", "Dikte", "Wapening", "Zonder", "Met", "Factor"],
+      [tx("Laag"), tx("Dikte"), tx("Wapening"), tx("Zonder"), tx("Met"), tx("Factor")],
       r.tableRows,
       [155, 95, 70, 70, 70, 55]
     );
 
-    heading("Toelichting");
+    heading(tx("Invoer"));
+    drawTable([tx("Onderdeel"), tx("Waarde")], r.invoer, [175, 340], { kv: true, size: 8 });
+
+    heading(tx("Toelichting"));
     para(r.disclaimer, 8);
     y -= 8;
-    textAt(margin, 28, 8, "Romfix B.V. · www.romfix.nl · geen bindende projectberekening", false, rgb(0.4, 0.45, 0.5));
+    textAt(margin, 28, 8, tx("Romfix B.V. · www.romfix.nl · geen bindende projectberekening"), false, rgb(0.4, 0.45, 0.5));
 
     flushPage();
 
@@ -4522,7 +5811,7 @@
     try {
       window.open(url, "_blank");
     } catch (_) {}
-    setShareStatus("PDF klaar. Werkt de download niet? Tik op ‘Tik hier om de PDF te openen’.");
+    setShareStatus(tx("PDF klaar. Werkt de download niet? Tik op ‘Tik hier om de PDF te openen’."));
     return url;
   }
 
@@ -4557,7 +5846,7 @@
         window.open(url, "_blank");
       }
     };
-    setShareStatus("Printvenster geopend. Kies ‘Opslaan als PDF’ voor een kopie.");
+    setShareStatus(tx("Printvenster geopend. Kies ‘Opslaan als PDF’ voor een kopie."));
   }
 
   function printPdf() {
@@ -4578,17 +5867,17 @@
     const btn = document.getElementById("btnDownloadPdf");
     if (btn) {
       btn.disabled = true;
-      btn.textContent = "PDF maken…";
+      btn.textContent = tx("PDF maken…");
     }
     try {
       makePdf();
     } catch (err) {
       console.error(err);
-      alert("PDF maken lukte niet. Probeer Chrome of Safari, niet de in-app browser van Telegram.");
+      alert(tx("PDF maken lukte niet. Probeer Chrome of Safari, niet de in-app browser van Telegram."));
     } finally {
       if (btn) {
         btn.disabled = false;
-        btn.textContent = "Download PDF";
+        btn.textContent = tx("Download PDF");
       }
     }
   }
@@ -4613,11 +5902,11 @@
     try {
       if (navigator.share) {
         await navigator.share({
-          title: projectNaam() || "Romfix-berekening",
-          text: "Romfix berekening",
+          title: projectNaam() || tx("Romfix-berekening"),
+          text: tx("Romfix berekening"),
           url: url,
         });
-        setShareStatus("Gedeeld.");
+        setShareStatus(tx("Gedeeld."));
         return;
       }
     } catch (err) {
@@ -4625,9 +5914,9 @@
     }
     try {
       await navigator.clipboard.writeText(url);
-      setShareStatus("Link gekopieerd.");
+      setShareStatus(tx("Link gekopieerd."));
     } catch (_) {
-      window.prompt("Kopieer deze link:", url);
+      window.prompt(tx("Kopieer deze link:"), url);
     }
   }
 
@@ -4653,5 +5942,17 @@
   loadPreset("roadbase");
   restoreFromUrl();
   bindExport();
+  if (window.RomfixI18n) {
+    window.RomfixI18n.onChange = function () {
+      if (expertToggleEl) {
+        expertToggleEl.textContent = expertMode ? tx("Standaard modus") : tx("Expert mode");
+      }
+      if (tableToggleEl && tableWrapEl) {
+        tableToggleEl.textContent = tableWrapEl.hidden ? tx("Uitklappen") : tx("Inklappen");
+      }
+      render();
+    };
+    window.RomfixI18n.bind();
+  }
   render();
 })();
