@@ -2,6 +2,34 @@
 <html lang="nl">
 <head>
   <meta charset="UTF-8" />
+  <script>
+    /* Schone start: bij elke paginalading alle opgeslagen toestand van deze site wissen (geen restanten van een eerdere berekening). */
+    (function () {
+      try { localStorage.clear(); } catch (e) {}
+      try { sessionStorage.clear(); } catch (e) {}
+      try {
+        if (window.indexedDB && indexedDB.databases) {
+          indexedDB.databases().then(function (dbs) {
+            (dbs || []).forEach(function (db) { if (db && db.name) indexedDB.deleteDatabase(db.name); });
+          }).catch(function () {});
+        }
+      } catch (e) {}
+      try {
+        if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+          navigator.serviceWorker.getRegistrations().then(function (regs) {
+            regs.forEach(function (r) { r.unregister(); });
+          }).catch(function () {});
+        }
+      } catch (e) {}
+      try {
+        if (window.caches && caches.keys) {
+          caches.keys().then(function (keys) { keys.forEach(function (k) { caches.delete(k); }); }).catch(function () {});
+        }
+      } catch (e) {}
+      /* Terug/vooruit uit de browsercache: opnieuw laden zodat ook dan alles schoon begint. */
+      window.addEventListener("pageshow", function (ev) { if (ev.persisted) location.reload(); });
+    })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#1b2a4a" />
   <title>Romfix — funderings rekenhulp</title>
@@ -9,7 +37,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261201-live" />
+  <link rel="stylesheet" href="styles.css?v=20261213-schoon" />
 </head>
 <body>
   <header class="container">
@@ -220,9 +248,9 @@
 
   <div id="print-report" class="print-report" hidden></div>
 
-  <script src="excel-exact.js?v=20261213-vast"></script>
-  <script src="mif-tables.js?v=20260909-mifclamp"></script>
-  <script src="i18n.js?v=20261213-reset"></script>
-  <script src="app.js?v=20261213-reset"></script>
+  <script src="excel-exact.js?v=20261213-schoon"></script>
+  <script src="mif-tables.js?v=20261213-schoon"></script>
+  <script src="i18n.js?v=20261213-schoon"></script>
+  <script src="app.js?v=20261213-schoon"></script>
 </body>
 </html>
