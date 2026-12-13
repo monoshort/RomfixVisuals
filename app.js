@@ -3042,6 +3042,8 @@
         " mm"
     );
     const fundMat = r.fundMateriaal ? "Materiaal: " + r.fundMateriaal + " · " : "";
+    /* Vast: de ingevoerde stijfheid staat apart; de kopwaarden hierboven zijn de berekende pakketstijfheid. */
+    const vastIn = isFunderingVast() ? "ingevoerd " + eInFundering() + " MPa (Vast) · " : "";
     const pct = stijfheidPercentages();
     const ongM = profielConstructieMpa(false, false);
     const gewM = profielConstructieMpa(!!r.wapeningFund, !!r.wapeningOgv);
@@ -3052,6 +3054,7 @@
           value: gewM.fund + " → " + ongM.fund + " MPa",
           sub:
             fundMat +
+            vastIn +
             "Gewapend → ongewapend · " +
             pctTekst(pct.fund) +
             " · " +
@@ -3060,7 +3063,7 @@
         }
       : {
           value: ongM.fund + " MPa",
-          sub: fundMat + "Geen wapening op deze laag",
+          sub: fundMat + vastIn + "Geen wapening op deze laag",
         };
     const ogv = r.wapeningOgv
       ? {
@@ -3271,10 +3274,16 @@
     return isDruklaagActief() ? values.eDruklaag || values.eFundering : values.eFundering;
   }
 
+  /** Vast: bij de lagen onder de fundering staat de ongewapende waarde = het ingevoerde materiaal. */
+  function vastOngNoot() {
+    return isFunderingVast() ? " · ong. = ingevoerd" : "";
+  }
+
   /** W = ongewapende stijfheid uit de rekenketen, hetzelfde getal als in het ongewapende profiel. */
   function eWFundering() {
     const eIn = eInFundering();
-    if (isFunderingVast()) return eIn;
+    /* Vast: In blijft het ingevoerde materiaal, W is de berekende ongewapende pakketstijfheid (D13 uit het werkboek). */
+    if (isFunderingVast()) return Number(calcAt(false, wapeningOgv).output.D13) || eIn;
     const f = fundMeta(false);
     if (f.druklaagAan) return drukOngewapendMpaNum(f);
     return Number(calcAt(false, wapeningOgv).output.D13) || eIn;
@@ -3295,7 +3304,7 @@
       eW +
       " MPa. " +
       (vast
-        ? "Vast: In en W zijn gelijk — het programma rekent met de ingevulde ongewapende stijfheid."
+        ? "Vast: In is de ingevulde stijfheid van het materiaal en rekent per laag mee. W is de berekende ongewapende stijfheid van de fundering als geheel; gewapend volgt uit dezelfde laagregels."
         : "Vrij: W volgt uit laagdikte en stijfheid van de ondergrond; alleen voor ongebonden materialen.") +
       (bindend ? " Menggranulaat en andere zelfbindende materialen staan altijd op vast." : "") +
       "</p></div>"
@@ -5589,7 +5598,8 @@
             " · " +
             (druklaagHasWapening()
               ? (wapeningTypeById(effectiveDrukTypeId(!!wapeningFund)) || {}).product || "E'Grid"
-              : "ongewapend"),
+              : "ongewapend") +
+            vastOngNoot(),
           dikte: String(f.drukBasis) + (f.oh > 0 ? " + overhoogte " + f.oh + " ongewapend" : ""),
           wapMm: druklaagHasWapening()
             ? (wapeningTypeById(effectiveDrukTypeId(!!wapeningFund)) || {}).product || "E'Grid"
@@ -5607,7 +5617,8 @@
             " · " +
             (wapeningFund && lichtHasWapening()
               ? (wapeningTypeById(lichtWapeningTypeId()) || {}).product || "R'Cel"
-              : "ongewapend"),
+              : "ongewapend") +
+            vastOngNoot(),
           dikte: String(f.lichtDikte),
           wapMm:
             wapeningFund && lichtHasWapening()
@@ -7526,7 +7537,7 @@
       const drukOng = drukOngewapendMpaNum(f);
       const lichtOng = lichtOngewapendMpaNum(f);
       tableRows.push([
-        "    Druklaag · " + (materiaalKeuze.eDruklaag || "druklaag") + " · " + drukNaam,
+        "    Druklaag · " + (materiaalKeuze.eDruklaag || "druklaag") + " · " + drukNaam + vastOngNoot(),
         fmtMm(f.drukBasis),
         druklaagHasWapening() ? "SIF " + formatFactor(drukType ? drukType.sif : 5) : "—",
         fmtMpa(drukOng),
@@ -7534,7 +7545,7 @@
         druklaagHasWapening() ? factor(drukOng, drukNu.state.C26 || drukOng) + "×" : "—",
       ]);
       tableRows.push([
-        "    " + ((lichtMat && lichtMat.label) || "Licht") + " · " + lichtNaam,
+        "    " + ((lichtMat && lichtMat.label) || "Licht") + " · " + lichtNaam + vastOngNoot(),
         fmtMm(f.lichtDikte),
         wapeningFund && lichtHasWapening() && f.lichtSplit ? "R'Cel " + f.lichtSplit.cell + " mm" : "—",
         fmtMpa(lichtOng),
@@ -7628,7 +7639,7 @@
     invoer.push([
       "Rekenwijze ongewapende stijfheid",
       isFunderingVast()
-        ? "Vast — In = W, SIF doet niet mee"
+        ? "Vast — In = ingevoerd materiaal, W = berekende pakketstijfheid"
         : "Vrij — W volgt uit laagdikte en ondergrond",
     ]);
     invoer.push(["Ongewapende stijfheid In / W", fmtMpa(eInFundering()) + " / " + fmtMpa(eWFundering())]);

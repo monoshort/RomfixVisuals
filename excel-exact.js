@@ -350,8 +350,34 @@ function computeRomfixWerkboek(inp) {
     }
   }
 
-  let D13 = isVastF13(F13) ? C13 : s.G46;
-  let E13 = isVastF13(F13) ? Math.max(D13, s.E25) : s.E25;
+  /*
+   * Modus Vast (o.a. menggranulaat, zelfbindend): C13 is de ingevoerde stijfheid van het
+   * druklaag-/funderingsmateriaal, geen stijfheid van het pakket. De kopwaarden zijn de
+   * berekende pakketstijfheid: ongewapend (zelfde invoer zonder SIF/R'Cel) en gewapend (s.E25).
+   * Het ingevoerde getal staat apart in output.eIngevoerd. Vrij blijft ongewijzigd.
+   */
+  const vastF13 = isVastF13(F13);
+  let D13 = s.G46;
+  let E13 = s.E25;
+  let vastOngewapendE25 = null;
+  if (vastF13) {
+    if (inp._vastOngewapend) {
+      vastOngewapendE25 = s.E25;
+    } else {
+      const ong = computeRomfixWerkboek(
+        Object.assign({}, inp, {
+          B19: 0,
+          sifLicht: 0,
+          mifLicht: 0,
+          lichtWapMm: 0,
+          gridInZandFund: false,
+          _vastOngewapend: true,
+        })
+      );
+      vastOngewapendE25 = ong.state.E25;
+    }
+    D13 = vastOngewapendE25;
+  }
   const D14 = s.F46;
   const E14 = s.E28;
 
@@ -394,7 +420,7 @@ function computeRomfixWerkboek(inp) {
   return {
     state: s,
     sheet,
-    output: { D13, E13, D14, E14, C19, C20 },
+    output: { D13, E13, D14, E14, C19, C20, eIngevoerd: C13 },
   };
 }
 

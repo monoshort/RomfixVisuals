@@ -263,9 +263,13 @@
     "diepte onderkant": "depth to bottom of",
     "Rekenwijze ongewapende stijfheid": "Unreinforced stiffness method",
     "Vast — In = W, SIF doet niet mee": "Fixed — In = W, SIF is not used",
+    "Vast — In = ingevoerd materiaal, W = berekende pakketstijfheid": "Fixed — In = entered material, W = calculated package stiffness",
+    " · ong. = ingevoerd": " · unreinf. = entered",
     "Vrij — W volgt uit laagdikte en ondergrond": "Free — W follows from layer thickness and subgrade",
     "Vast: In en W zijn gelijk — het programma rekent met de ingevulde ongewapende stijfheid.":
       "Fixed: In and W are equal — the tool uses the entered unreinforced stiffness.",
+    "Vast: In is de ingevulde stijfheid van het materiaal en rekent per laag mee. W is de berekende ongewapende stijfheid van de fundering als geheel; gewapend volgt uit dezelfde laagregels.":
+      "Fixed: In is the entered stiffness of the material and is used per layer. W is the calculated unreinforced stiffness of the foundation as a whole; reinforced follows from the same layer rules.",
     "Vrij: W volgt uit laagdikte en stijfheid van de ondergrond; alleen voor ongebonden materialen.":
       "Free: W follows from layer thickness and subgrade stiffness; unbound materials only.",
     "Menggranulaat en andere zelfbindende materialen staan altijd op vast.":
@@ -742,8 +746,10 @@
     "diepte onderkant": "dybde til underside af",
     "Rekenwijze ongewapende stijfheid": "Beregningsmetode uarmeret stivhed",
     "Vast — In = W, SIF doet niet mee": "Fast — In = W, SIF indgår ikke",
+    "Vast — In = ingevoerd materiaal, W = berekende pakketstijfheid": "Fast — In = indtastet materiale, W = beregnet pakkestivhed",
     "Vrij — W volgt uit laagdikte en ondergrond": "Fri — W følger af lagtykkelse og underbund",
     "Vast: In en W zijn gelijk — het programma rekent met de ingevulde ongewapende stijfheid.": "Fast: In og W er ens — programmet bruger den indtastede uarmerede stivhed.",
+    "Vast: In is de ingevulde stijfheid van het materiaal en rekent per laag mee. W is de berekende ongewapende stijfheid van de fundering als geheel; gewapend volgt uit dezelfde laagregels.": "Fast: In er materialets indtastede stivhed og bruges pr. lag. W er den beregnede uarmerede stivhed af fundamentet som helhed; armeret følger af de samme lagregler.",
     "Vrij: W volgt uit laagdikte en stijfheid van de ondergrond; alleen voor ongebonden materialen.": "Fri: W følger af lagtykkelse og underbundens stivhed; kun for ubundne materialer.",
     "Menggranulaat en andere zelfbindende materialen staan altijd op vast.": "Blandingsgranulat og andre selvbindende materialer står altid på fast.",
     "Vast: rekenen met de ingevulde ongewapende stijfheid van de (onder)fundering. SIF doet niet mee in de ontwerpberekening.": "Fast: brug den indtastede uarmerede stivhed for (under)fundamentet. SIF indgår ikke i designberegningen.",
