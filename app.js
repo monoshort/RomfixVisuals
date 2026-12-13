@@ -1778,7 +1778,31 @@
   function runCalc(fundWap, ogvWap, kale) {
     const fundOn = fundWap === undefined ? wapeningFund : fundWap;
     const ogvOn = ogvWap === undefined ? wapeningOgv : ogvWap;
-    return window.computeRomfixWerkboek(excelInvoer(fundOn, ogvOn, !!kale));
+    const r = window.computeRomfixWerkboek(excelInvoer(fundOn, ogvOn, !!kale));
+    /*
+     * Fundering zonder eigen wapening op een gewapende verbetering (Vrij, geen druklaag).
+     * D13 (G46) uit het werkboek rekent alleen op de ondergrond en ziet de verbetering niet;
+     * de ongewapende kop voegt gelijk materiaal samen tot een laag. Daardoor kwam gewapend
+     * lager uit dan ongewapend (Paul, 13 dec 2026: 59 tegen 77). De fundering rust nu op de
+     * gewapende verbetering (E13 = D51) en is nooit lager dan dezelfde opbouw ongewapend.
+     */
+    if (
+      !fundOn &&
+      ogvOn &&
+      (Number(values.ogvDikte) || 0) > 0 &&
+      isFunderingAan() &&
+      !isFunderingVast() &&
+      !isDruklaagActief()
+    ) {
+      const ref = window.computeRomfixWerkboek(excelInvoer(false, false, !!kale));
+      const fundOpGewOgv = Math.max(Number(r.output.E13) || 0, Number(ref.output.D13) || 0);
+      r.output = Object.assign({}, r.output, {
+        D13: fundOpGewOgv,
+        E13: fundOpGewOgv,
+        D13Werkboek: r.output.D13,
+      });
+    }
+    return r;
   }
 
   function ogvLabel() {
@@ -3095,7 +3119,19 @@
 
   function renderPakketSummary() {
     if (!pakketSummaryEl) return;
-    const pk = pakketMeta();
+    const pkVol = pakketMeta();
+    const toonBoven = expertMode || wizardThroughIndex() >= 3;
+    const toonFund = stapToontFund();
+    const toonOgv = stapToontOgv();
+    const pk = {
+      boven: toonBoven ? pkVol.boven : 0,
+      fundering: toonFund ? pkVol.fundering : 0,
+      ogv: toonOgv ? pkVol.ogv : 0,
+    };
+    pk.totaal = pk.boven + pk.fundering + pk.ogv;
+    const chipMm = function (toon, mm) {
+      return toon ? mm + " mm" : "—";
+    };
     const w = gewichtMeta();
     const m = (pk.totaal / 1000).toFixed(2).replace(".", ",");
     const deltaAbs = Math.abs(Math.round(w.delta));
@@ -3107,6 +3143,8 @@
         ? " · " + tx("maaiveld") + " " + Math.round(w.bovenMaaiveldMm) + " mm"
         : "";
     const pct = stijfheidPercentages();
+    if (!toonFund) pct.fund = 0;
+    if (!toonOgv) pct.ogv = 0;
     const pctDelen = [];
     if ((pct.fund || 0) !== 0) pctDelen.push("<strong>" + pctTekst(pct.fund) + "</strong>");
     if ((pct.ogv || 0) !== 0) {
@@ -3133,18 +3171,18 @@
       '<span class="kpi-chip">' +
       tx("Boven") +
       " <strong>" +
-      pk.boven +
-      " mm</strong></span>" +
+      chipMm(toonBoven, pk.boven) +
+      "</strong></span>" +
       '<span class="kpi-chip">' +
       tx("Fundering") +
       " <strong>" +
-      pk.fundering +
-      " mm</strong></span>" +
+      chipMm(toonFund, pk.fundering) +
+      "</strong></span>" +
       '<span class="kpi-chip">' +
       tx(ogvLabel()) +
       ' <strong>' +
-      pk.ogv +
-      " mm</strong></span>" +
+      chipMm(toonOgv, pk.ogv) +
+      "</strong></span>" +
       '<span class="' +
       gewichtCls +
       '" title="' +
@@ -5201,10 +5239,20 @@
     return { fund: Number(fund) || 0, ogv: Number(ogv) || 0 };
   }
 
+  /* Stappen: kop en pakketbalk tonen alleen de lagen die in het profiel staan (t/m de huidige stap). */
+  function stapToontFund() {
+    return expertMode || wizardThroughIndex() >= 2;
+  }
+
+  function stapToontOgv() {
+    return expertMode || wizardThroughIndex() >= 1;
+  }
+
   function profielConstructieMpaText(fundWap, ogvWap) {
     const m = profielConstructieMpa(fundWap, ogvWap);
-    const fund = isFunderingAan() ? String(m.fund) : "—";
-    return fund + " / " + m.ogv + " MPa";
+    const fund = isFunderingAan() && stapToontFund() ? String(m.fund) : "—";
+    const ogv = stapToontOgv() ? String(m.ogv) : "—";
+    return fund + " / " + ogv + " MPa";
   }
 
   function updateVisualColLabels(gewEl, ongEl) {
@@ -5217,7 +5265,7 @@
           : isDruklaagActief()
             ? (wapeningFund && lichtHasWapening()) || druklaagHasWapening()
             : wapeningFund;
-        const wapAan = fundWapZichtbaar || wapeningOgv;
+        const wapAan = (fundWapZichtbaar && stapToontFund()) || (wapeningOgv && stapToontOgv());
         el.classList.toggle("visual-col-label--rust", !wapAan);
         el.innerHTML =
           tx(wapAan ? "Gewapend" : "Opbouw") +
@@ -5240,7 +5288,12 @@
           '<span class="visual-col-mpa">' +
           (function () {
             const m = profielKaalMpa();
-            return (isFunderingAan() ? m.fund : "—") + " / " + m.ogv + " MPa";
+            return (
+              (isFunderingAan() && stapToontFund() ? m.fund : "—") +
+              " / " +
+              (stapToontOgv() ? m.ogv : "—") +
+              " MPa"
+            );
           })() +
           "</span>" +
           '<span class="visual-col-mpa-sub">' +
@@ -8547,9 +8600,7 @@
   async function copyShareLink() {
     noteVisit("deel", "");
     const url = shareUrl();
-    try {
-      history.replaceState(null, "", url);
-    } catch (_) {}
+    /* De link niet in de adresbalk laten staan: herladen of opnieuw opstarten begint dan schoon. */
     try {
       if (navigator.share) {
         await navigator.share({
@@ -8571,6 +8622,24 @@
     }
   }
 
+  /** Nieuwe berekening: alles terug naar de standaard, projectnaam opnieuw vragen. */
+  function nieuweBerekening() {
+    if (!window.confirm(tx("Huidige invoer wissen en een nieuwe berekening starten?"))) return;
+    try {
+      sessionStorage.removeItem(START_KEY);
+    } catch (_) {}
+    location.replace(location.pathname);
+  }
+
+  /** Na het openen van een deellink de adresbalk schoonmaken, zodat herladen niet de oude berekening terugzet. */
+  function stripUrlState() {
+    try {
+      const u = new URL(location.href);
+      if (!u.search && !u.hash) return;
+      history.replaceState(null, "", u.pathname);
+    } catch (_) {}
+  }
+
   function bindExport() {
     const printBtn = document.getElementById("btnPrintPdf");
     const dlBtn = document.getElementById("btnDownloadPdf");
@@ -8580,6 +8649,8 @@
     if (dlBtn) dlBtn.addEventListener("click", function () { askExport(downloadPdf, "pdf"); });
     if (mailBtn) mailBtn.addEventListener("click", function () { askExport(mailResult, "mail"); });
     if (shareBtn) shareBtn.addEventListener("click", copyShareLink);
+    const nieuwBtn = document.getElementById("btnNieuw");
+    if (nieuwBtn) nieuwBtn.addEventListener("click", nieuweBerekening);
     openExportGate();
   }
 
@@ -8974,6 +9045,7 @@
 
   loadPreset("roadbase");
   var uitLink = restoreFromUrl();
+  stripUrlState();
   bindExport();
   bindMaaiveld();
   document.querySelectorAll(".stap-jump").forEach(function (btn) {
