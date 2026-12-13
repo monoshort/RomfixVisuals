@@ -8622,13 +8622,71 @@
     }
   }
 
-  /** Nieuwe berekening: alles terug naar de standaard, projectnaam opnieuw vragen. */
+  /**
+   * Cache legen & nieuw project: alle opgeslagen toestand van deze site wissen
+   * (localStorage, sessionStorage, IndexedDB, Cache Storage, service workers),
+   * de querystring/deellink uit de adresbalk halen en hard herladen met cache-bust.
+   */
   function nieuweBerekening() {
-    if (!window.confirm(tx("Huidige invoer wissen en een nieuwe berekening starten?"))) return;
+    if (!window.confirm(tx("Alle ingevoerde gegevens en de cache wissen en een nieuw project starten?"))) return;
+    const btn = document.getElementById("btnNieuw");
+    if (btn) btn.disabled = true;
     try {
-      sessionStorage.removeItem(START_KEY);
+      localStorage.clear();
     } catch (_) {}
-    location.replace(location.pathname);
+    try {
+      sessionStorage.clear();
+    } catch (_) {}
+    const taken = [];
+    try {
+      if (window.indexedDB && indexedDB.databases) {
+        taken.push(
+          indexedDB.databases().then(function (dbs) {
+            (dbs || []).forEach(function (db) {
+              if (db && db.name) indexedDB.deleteDatabase(db.name);
+            });
+          })
+        );
+      }
+    } catch (_) {}
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+        taken.push(
+          navigator.serviceWorker.getRegistrations().then(function (regs) {
+            return Promise.all(
+              regs.map(function (r) {
+                return r.unregister();
+              })
+            );
+          })
+        );
+      }
+    } catch (_) {}
+    try {
+      if (window.caches && caches.keys) {
+        taken.push(
+          caches.keys().then(function (keys) {
+            return Promise.all(
+              keys.map(function (k) {
+                return caches.delete(k);
+              })
+            );
+          })
+        );
+      }
+    } catch (_) {}
+    const klaar = Promise.all(
+      taken.map(function (p) {
+        return p.catch(function () {});
+      })
+    );
+    const max = new Promise(function (res) {
+      setTimeout(res, 1500);
+    });
+    Promise.race([klaar, max]).then(function () {
+      /* Harde herlaadactie: schone URL met cache-bust; stripUrlState haalt ?nieuw= daarna weer weg. */
+      location.replace(location.pathname + "?nieuw=" + Date.now());
+    });
   }
 
   /** Na het openen van een deellink de adresbalk schoonmaken, zodat herladen niet de oude berekening terugzet. */
@@ -9064,7 +9122,7 @@
       render();
       var gate = document.getElementById("export-gate");
       if (gate && !gate.hidden) setExportCopy(exportKind === "expert");
-      noteVisit("taal", lang);
+      noteVisit("taal", window.RomfixI18n.lang ? window.RomfixI18n.lang() : "");
     };
     window.RomfixI18n.bind();
   }

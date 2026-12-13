@@ -37,7 +37,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261213-schoon" />
+  <link rel="stylesheet" href="styles.css?v=20261213-cachebtn" />
 </head>
 <body>
   <header class="container">
@@ -71,6 +71,7 @@
             </span>
           </button>
         </div>
+        <button type="button" id="btnNieuw" class="reset-btn" data-i18n>Cache legen &amp; nieuw project</button>
         <button type="button" id="expert-toggle" class="expert-toggle" aria-pressed="false">
           Expert mode
         </button>
@@ -150,7 +151,6 @@
           <button type="button" id="btnDownloadPdf" class="export-btn export-btn--primary" data-i18n>Download PDF</button>
           <button type="button" id="btnMail" class="export-btn" data-i18n>Mailen</button>
           <button type="button" id="btnShare" class="export-btn" data-i18n>Link delen</button>
-          <button type="button" id="btnNieuw" class="export-btn" data-i18n>Nieuwe berekening</button>
         </div>
         <p id="shareStatus" class="share-status" hidden></p>
         <p id="pdf-fallback" class="pdf-fallback" hidden>
@@ -248,9 +248,9 @@
 
   <div id="print-report" class="print-report" hidden></div>
 
-  <script src="excel-exact.js?v=20261213-schoon"></script>
-  <script src="mif-tables.js?v=20261213-schoon"></script>
-  <script src="i18n.js?v=20261213-schoon"></script>
-  <script src="app.js?v=20261213-schoon"></script>
+  <script src="excel-exact.js?v=20261213-cachebtn"></script>
+  <script src="mif-tables.js?v=20261213-cachebtn"></script>
+  <script src="i18n.js?v=20261213-cachebtn"></script>
+  <script src="app.js?v=20261213-cachebtn"></script>
 </body>
 </html>

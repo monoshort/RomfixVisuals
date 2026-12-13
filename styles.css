@@ -3016,3 +3016,31 @@ body {
     color: #333;
   }
 }
+/* Cache legen & nieuw project: altijd zichtbaar in de kop */
+.reset-btn {
+  border: 1px solid #c2410c;
+  background: #ea580c;
+  color: #fff;
+  padding: 0.4rem 0.7rem;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  min-height: 36px;
+  white-space: nowrap;
+}
+.reset-btn:hover {
+  background: #c2410c;
+}
+.reset-btn:focus-visible {
+  outline: 3px solid #fdba74;
+  outline-offset: 2px;
+}
+.reset-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+@media print {
+  .reset-btn { display: none; }
+}
