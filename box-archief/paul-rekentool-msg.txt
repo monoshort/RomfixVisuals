@@ -1,0 +1,1 @@
+Hoi Paul, dank voor de screenshots, je had gelijk. Na "Link delen" bleef de oude berekening hangen, en de kop telde lagen mee die je nog niet had ingevuld. Ook kwam een ongewapende fundering op een gewapende verbetering te laag uit (59 i.p.v. 77). Dat staat nu goed, en er is een knop "Nieuwe berekening" die alles leegmaakt. Wil je het nog eens proberen (even verversen)?

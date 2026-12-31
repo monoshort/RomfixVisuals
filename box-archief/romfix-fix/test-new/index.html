@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <script>
+    /* Schone start: bij elke paginalading alle opgeslagen toestand van deze site wissen (geen restanten van een eerdere berekening). */
+    (function () {
+      try { localStorage.clear(); } catch (e) {}
+      try { sessionStorage.clear(); } catch (e) {}
+      try {
+        if (window.indexedDB && indexedDB.databases) {
+          indexedDB.databases().then(function (dbs) {
+            (dbs || []).forEach(function (db) { if (db && db.name) indexedDB.deleteDatabase(db.name); });
+          }).catch(function () {});
+        }
+      } catch (e) {}
+      try {
+        if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+          navigator.serviceWorker.getRegistrations().then(function (regs) {
+            regs.forEach(function (r) { r.unregister(); });
+          }).catch(function () {});
+        }
+      } catch (e) {}
+      try {
+        if (window.caches && caches.keys) {
+          caches.keys().then(function (keys) { keys.forEach(function (k) { caches.delete(k); }); }).catch(function () {});
+        }
+      } catch (e) {}
+      /* Terug/vooruit uit de browsercache: opnieuw laden zodat ook dan alles schoon begint. */
+      window.addEventListener("pageshow", function (ev) { if (ev.persisted) location.reload(); });
+    })();
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1b2a4a" />
+  <title>Romfix — funderings rekenhulp</title>
+  <meta name="description" content="Interactieve Romfix funderings rekenhulp — laagopbouw, wapening en stijfheid live." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=20261213-cachebtn" />
+</head>
+<body>
+  <header class="container">
+    <div class="header-row">
+      <h1>Romfix <span data-i18n>funderings rekenhulp</span></h1>
+      <div class="header-actions">
+        <div class="lang-switch" role="group" aria-label="Taal" data-i18n-aria data-no-i18n>
+          <button type="button" class="lang-btn" data-lang="nl" aria-pressed="true" aria-label="Nederlands" title="Nederlands" data-i18n-aria>
+            <span class="lang-flag" aria-hidden="true">
+              <svg class="lang-flag-svg" viewBox="0 0 24 16"><rect width="24" height="5.33" fill="#AE1C28"/><rect y="5.33" width="24" height="5.34" fill="#FFFFFF"/><rect y="10.67" width="24" height="5.33" fill="#21468B"/></svg>
+            </span>
+          </button>
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false" aria-label="Engels" title="Engels" data-i18n-aria>
+            <span class="lang-flag" aria-hidden="true">
+              <svg class="lang-flag-svg" viewBox="0 0 24 16"><rect width="24" height="16" fill="#012169"/><path d="M0 0l24 16M24 0L0 16" stroke="#FFFFFF" stroke-width="2.6"/><path d="M0 0l24 16M24 0L0 16" stroke="#C8102E" stroke-width="1.2"/><path d="M12 0v16M0 8h24" stroke="#FFFFFF" stroke-width="4.2"/><path d="M12 0v16M0 8h24" stroke="#C8102E" stroke-width="2.2"/></svg>
+            </span>
+          </button>
+          <button type="button" class="lang-btn" data-lang="da" aria-pressed="false" aria-label="Deens" title="Deens" data-i18n-aria>
+            <span class="lang-flag" aria-hidden="true">
+              <svg class="lang-flag-svg" viewBox="0 0 24 16"><rect width="24" height="16" fill="#C8102E"/><rect x="7.2" width="3.2" height="16" fill="#FFFFFF"/><rect y="6.4" width="24" height="3.2" fill="#FFFFFF"/></svg>
+            </span>
+          </button>
+          <button type="button" class="lang-btn" data-lang="de" aria-pressed="false" aria-label="Duits" title="Duits" data-i18n-aria>
+            <span class="lang-flag" aria-hidden="true">
+              <svg class="lang-flag-svg" viewBox="0 0 24 16"><rect width="24" height="5.33" fill="#000000"/><rect y="5.33" width="24" height="5.34" fill="#DD0000"/><rect y="10.67" width="24" height="5.33" fill="#FFCE00"/></svg>
+            </span>
+          </button>
+          <button type="button" class="lang-btn" data-lang="pap" aria-pressed="false" aria-label="Papiaments" title="Papiaments" data-i18n-aria>
+            <span class="lang-flag" aria-hidden="true">
+              <svg class="lang-flag-svg" viewBox="0 0 24 16"><rect width="24" height="16" fill="#002B7F"/><rect y="10.2" width="24" height="2.1" fill="#F9E814"/><circle cx="4.2" cy="3.3" r="1.15" fill="#fff"/><circle cx="6.7" cy="5.5" r="0.72" fill="#fff"/></svg>
+            </span>
+          </button>
+        </div>
+        <button type="button" id="btnNieuw" class="reset-btn" data-i18n>Cache legen &amp; nieuw project</button>
+        <button type="button" id="expert-toggle" class="expert-toggle" aria-pressed="false">
+          Expert mode
+        </button>
+      </div>
+    </div>
+    <h2 class="intro-title" data-i18n>Hoe werkt deze tool</h2>
+    <nav class="stap-nav" aria-label="Stappen">
+      <button type="button" class="stap-jump" data-stap="grond"><span class="stap">1</span><span data-i18n>Ondergrond</span></button>
+      <button type="button" class="stap-jump" data-stap="ogv"><span class="stap">2</span><span data-i18n>Verbetering</span></button>
+      <button type="button" class="stap-jump" data-stap="fund"><span class="stap">3</span><span data-i18n>Fundering</span></button>
+      <button type="button" class="stap-jump" data-stap="boven"><span class="stap">4</span><span data-i18n>Bovenbouw</span></button>
+    </nav>
+    <p class="intro" data-i18n>Werk stap voor stap van onder naar boven. In het profiel bouw je per fase op; rechts alleen de invoer van de actieve stap.</p>
+  </header>
+
+  <main class="container" id="main">
+    <div id="expert-dashboard" class="expert-dashboard" hidden></div>
+
+    <div id="standard-view" class="print-root">
+      <section class="kpi-bar" id="pakket-summary" aria-live="polite"></section>
+
+      <section class="work-area">
+        <div class="work-area__grid">
+          <div class="card card--profile">
+            <header class="card__head">
+              <h2 class="card__title" data-i18n>Profiel</h2>
+              <p class="card__sub" id="profile-sub">Alleen gewapend terwijl je invult</p>
+            </header>
+            <div class="visual-compare visual-compare--app" id="visual-compare-app">
+              <section class="visual-col visual-col--gew">
+                <p class="visual-col-label">Gewapend</p>
+                <div class="visual-row">
+                  <div class="maaiveld-rail" id="maaiveld-rail">
+                    <div class="maaiveld-rail__track" id="maaiveld-track">
+                      <button type="button" class="maaiveld-thumb" id="maaiveld-thumb" aria-label="Maaiveld" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
+                        <span class="maaiveld-thumb__name" data-i18n>Maaiveld</span>
+                        <span class="maaiveld-thumb__mm" id="maaiveld-mm">0 mm</span>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="visual-wrap" id="visual-wrap">
+                    <div class="visual" id="visual-gew" role="listbox" aria-label="Laagmodel gewapend" data-i18n-aria></div>
+                    <div class="maaiveld-mark" id="maaiveld-mark" aria-hidden="true"></div>
+                  </div>
+                </div>
+              </section>
+              <section class="visual-col visual-col--ong" id="visual-col-ong" hidden>
+                <p class="visual-col-label">Ongewapend</p>
+                <div class="visual" id="visual-ong" role="listbox" aria-label="Laagmodel ongewapend" data-i18n-aria></div>
+              </section>
+            </div>
+            <p class="ongewapend-toggle-wrap" id="ongewapend-toggle-wrap">
+              <label class="ongewapend-toggle">
+                <input type="checkbox" id="toggle-ongewapend" />
+                <span data-i18n>Laat ongewapend zien</span>
+              </label>
+              <span class="ongewapend-toggle-hint" data-i18n>Vergelijking onder het gewapende profiel, zelfde diktes.</span>
+            </p>
+          </div>
+
+          <aside class="card card--input panel" id="panel-input">
+            <header class="card__head card__head--panel">
+              <h2 class="card__title" id="panel-title">Invoer</h2>
+              <p class="card__sub panel-hint" id="panel-hint"></p>
+            </header>
+            <nav class="layer-tabs" id="layer-tabs" aria-label="Lagen" data-i18n-aria></nav>
+            <div id="panel-fields"></div>
+          </aside>
+        </div>
+      </section>
+
+      <div class="export-bar no-print" id="export-bar">
+        <input type="text" id="project_naam" class="export-store" maxlength="80" hidden />
+        <input type="text" id="gebruiker_naam" class="export-store" maxlength="60" hidden />
+        <div class="export-bar__btns">
+          <button type="button" id="btnPrintPdf" class="export-btn" data-i18n>Printen / PDF</button>
+          <button type="button" id="btnDownloadPdf" class="export-btn export-btn--primary" data-i18n>Download PDF</button>
+          <button type="button" id="btnMail" class="export-btn" data-i18n>Mailen</button>
+          <button type="button" id="btnShare" class="export-btn" data-i18n>Link delen</button>
+        </div>
+        <p id="shareStatus" class="share-status" hidden></p>
+        <p id="pdf-fallback" class="pdf-fallback" hidden>
+          <a id="pdf-fallback-link" href="#" download="romfix-berekening.pdf" data-i18n>Tik hier om de PDF te openen</a>
+        </p>
+      </div>
+
+      <section class="card card--table">
+        <header class="card__head card__head--row">
+          <div>
+            <h2 class="card__title" data-i18n>Stijfheidstabel</h2>
+            <p class="card__sub" data-i18n>MPa per laag en stijfheidsfactor</p>
+          </div>
+          <button type="button" id="table-toggle" class="table-toggle" aria-expanded="false" aria-controls="table-wrap">
+            Uitklappen
+          </button>
+        </header>
+        <div id="table-wrap" class="table-wrap" hidden>
+          <table class="table" id="table">
+            <thead>
+              <tr>
+                <th data-i18n>Laag</th>
+                <th class="num" data-i18n>Dikte (mm)</th>
+                <th class="num" data-i18n>Wap. (mm)</th>
+                <th class="num col-ong" data-i18n>Zonder wapening</th>
+                <th class="num" data-i18n>Met wapening</th>
+                <th class="num col-ong" data-i18n>Factor</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div id="start-gate" class="start-gate" hidden>
+    <form id="start-form" class="start-gate__card" role="dialog" aria-labelledby="start-title" aria-modal="true">
+      <h2 id="start-title" class="start-gate__title" data-i18n>Nieuw project</h2>
+      <p class="start-gate__text" data-i18n>Vul de projectnaam en je naam in. Daarna begin je bij de ondergrond.</p>
+      <label class="start-gate__label" for="start-project" data-i18n>Projectnaam</label>
+      <input type="text" id="start-project" class="start-gate__input" maxlength="80" autocomplete="off" required />
+      <label class="start-gate__label" for="start-user" data-i18n>Gebruikersnaam</label>
+      <input type="text" id="start-user" class="start-gate__input" maxlength="60" autocomplete="nickname" required />
+      <p id="start-error" class="start-gate__error" hidden data-i18n>Vul projectnaam en gebruikersnaam in.</p>
+      <button type="submit" class="start-gate__btn" data-i18n>Project aanmaken</button>
+    </form>
+  </div>
+
+  <div id="expert-login" class="expert-login" hidden>
+    <div class="expert-login__card" role="dialog" aria-labelledby="expert-login-title" aria-modal="true">
+      <h2 id="expert-login-title" class="expert-login__title" data-i18n>Expert mode</h2>
+      <p class="expert-login__text" data-i18n>Alleen voor bevoegde gebruikers. Capping en geavanceerde instellingen.</p>
+      <label class="expert-login__label" for="expert-password" data-i18n>Wachtwoord</label>
+      <input type="password" id="expert-password" class="expert-login__input" autocomplete="current-password" />
+      <p id="expert-login-error" class="expert-login__error" hidden data-i18n>Onjuist wachtwoord.</p>
+      <button type="button" id="expert-request" class="expert-login__btn expert-login__btn--ghost expert-login__request" data-i18n>Toegang vragen</button>
+      <div class="expert-login__actions">
+        <button type="button" id="expert-login-cancel" class="expert-login__btn expert-login__btn--ghost" data-i18n>Annuleren</button>
+        <button type="button" id="expert-login-submit" class="expert-login__btn expert-login__btn--primary" data-i18n>Inloggen</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="export-gate" class="start-gate" hidden>
+    <form id="export-form" class="start-gate__card" role="dialog" aria-labelledby="export-title" aria-modal="true">
+      <h2 id="export-title" class="start-gate__title" data-i18n>Projectgegevens</h2>
+      <p id="export-text" class="start-gate__text" data-i18n>Voor de pdf of de mail. Uitvinken mag, dan staat het project als Onbekend.</p>
+      <label class="start-gate__label" for="export-project" data-i18n>Projectnaam</label>
+      <input type="text" id="export-project" class="start-gate__input" maxlength="80" autocomplete="off" />
+      <label class="start-gate__label" for="export-location" data-i18n>Projectlocatie</label>
+      <input type="text" id="export-location" class="start-gate__input" maxlength="80" autocomplete="off" />
+      <label class="start-gate__label" for="export-user" data-i18n>Je naam</label>
+      <input type="text" id="export-user" class="start-gate__input" maxlength="60" autocomplete="name" />
+      <label class="start-gate__label" for="export-phone" data-i18n>Telefoonnummer</label>
+      <input type="tel" id="export-phone" class="start-gate__input" maxlength="40" autocomplete="tel" />
+      <label class="start-gate__label" for="export-email" data-i18n>E-mailadres</label>
+      <input type="email" id="export-email" class="start-gate__input" maxlength="80" autocomplete="email" />
+      <label class="export-check" id="export-contact-row">
+        <input type="checkbox" id="export-contact" checked />
+        <span data-i18n>Je mag contact met me opnemen</span>
+      </label>
+      <p id="export-error" class="start-gate__error" hidden data-i18n>Vul project, locatie, naam, telefoon en e-mail in, of vink contact uit.</p>
+      <p id="export-error-expert" class="start-gate__error" hidden data-i18n>Vul je naam, telefoon en e-mail in.</p>
+      <div class="export-actions">
+        <button type="button" id="export-cancel" class="export-btn-ghost" data-i18n>Annuleren</button>
+        <button type="submit" id="export-go" class="start-gate__btn" data-i18n>Verder</button>
+      </div>
+    </form>
+  </div>
+
+  <footer class="container">
+    <p data-i18n>Romfix funderings rekenhulp v2.3 · indicatief</p>
+  </footer>
+
+  <div id="print-report" class="print-report" hidden></div>
+
+  <script src="excel-exact.js?v=20261213-cachebtn"></script>
+  <script src="mif-tables.js?v=20261213-cachebtn"></script>
+  <script src="i18n.js?v=20261213-cachebtn"></script>
+  <script src="app.js?v=20261213-cachebtn"></script>
+</body>
+</html>

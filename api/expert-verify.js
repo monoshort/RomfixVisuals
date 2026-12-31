@@ -1,4 +1,4 @@
-const EXPERT_PASSWORD = process.env.ROMFIX_EXPERT_PASSWORD || "Romfix123!";
+const EXPERT_PASSWORD = process.env.ROMFIX_EXPERT_PASSWORD || "Romfix2026!";
 
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") {

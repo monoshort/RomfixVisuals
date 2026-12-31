@@ -1,0 +1,14 @@
+import {launch} from './cdp.mjs';
+const dir=process.argv[2]; const b=await launch(9500+Math.floor(Math.random()*400));
+await b.goto('http://127.0.0.1:8731/'+dir+'/index.html');
+const hdr='(()=>{const l=document.querySelector("#visual-col-gew .visual-col-label, .visual-col-label");return (l?l.innerText.replace(/\\n/g," | "):"")+" || KPI: "+document.getElementById("pakket-summary").innerText.replace(/\\n/g," ")})()';
+const st=async(js)=>{await b.evalJs('(()=>{const rf=window.__rf;'+js+';rf.invalidate();rf.render();return 1})()'); await new Promise(r=>setTimeout(r,300));};
+console.log('defaults', await b.evalJs('JSON.stringify({v:window.__rf.values,mk:window.__rf.mk,w:window.__rf.getWap()})'));
+await st('rf.selectLayer("grond")'); console.log('S1 start         ', await b.evalJs(hdr));
+await st('rf.values.eOndergrond=30;rf.mk.eOndergrond="Veen/slappe klei"'); console.log('S1 veen 30       ', await b.evalJs(hdr));
+await st('rf.selectLayer("ogv");rf.values.ogvDikte=80;rf.values.eOgv=150;rf.mk.eOgv="Steenslag/steenmengsels"'); console.log('S2 ogv 80/150    ', await b.evalJs(hdr));
+await st('rf.values.wapTypeOgv="grid_cell";rf.setWap(rf.getWap()[0],true)'); console.log('S2 ogv gewapend  ', await b.evalJs(hdr));
+await st('rf.selectLayer("fund");rf.values.funderingBasis=180;rf.values.eFundering=150;rf.mk.eFundering="Steenslag/steenmengsels";rf.setWap(false,true)'); console.log('S3 fund 180 ong  ', await b.evalJs(hdr));
+console.log('   prof(f,t)/kaal', await b.evalJs('JSON.stringify([window.__rf.prof(false,true),window.__rf.kaal(),window.__rf.excelInvoer(false,true,false)])'));
+await st('rf.selectLayer("boven")'); console.log('S4 boven         ', await b.evalJs(hdr));
+b.close(); process.exit(0);

@@ -1,0 +1,15 @@
+import {launch} from './cdp.mjs';
+const url=process.argv[2]; const b=await launch(9200+Math.floor(Math.random()*300));
+await b.send('Runtime.enable');
+await b.goto(url); await new Promise(r=>setTimeout(r,2000));
+await b.evalJs('(async()=>{localStorage.setItem("junk","1");localStorage.setItem("romfix-lang","de");sessionStorage.setItem("romfix-start",JSON.stringify({project:"Oud",user:"Oud"}));sessionStorage.setItem("junk2","x");await new Promise(r=>{const q=indexedDB.open("junkdb");q.onsuccess=()=>{q.result.close();r()};q.onerror=r});if(window.caches)await (await caches.open("junkcache")).put("/x",new Response("x"));return 1})()');
+console.log('voor herladen: ls',await b.evalJs('localStorage.length'),'ss',await b.evalJs('sessionStorage.length'));
+await b.evalJs('location.href=location.origin+location.pathname+"?r=bogus",1'); await new Promise(r=>setTimeout(r,2500));
+console.log('na herladen: url',await b.evalJs('location.href'));
+console.log('localStorage',await b.evalJs('JSON.stringify(Object.keys(localStorage))'),'sessionStorage',await b.evalJs('JSON.stringify(Object.keys(sessionStorage))'));
+console.log('indexedDB',await b.evalJs('indexedDB.databases().then(d=>JSON.stringify(d.map(x=>x.name)))'),'caches',await b.evalJs('window.caches?caches.keys().then(k=>JSON.stringify(k)):"n/a"'));
+console.log('startscherm zichtbaar',await b.evalJs('!document.getElementById("start-gate").hidden'),'| taal',await b.evalJs('document.documentElement.lang'));
+console.log('kop',await b.evalJs('document.querySelector(".visual-col-label").innerText.replace(/\\n/g," | ")'));
+if(await b.evalJs('!!window.__rf')) console.log('waarden',await b.evalJs('JSON.stringify([__rf.values.eOndergrond,__rf.values.ogvDikte,__rf.values.funderingBasis,__rf.getWap()])'));
+console.log('JS-fouten',b.events.filter(e=>e.method==="Runtime.exceptionThrown").map(e=>e.params.exceptionDetails.text).join(';')||0);
+b.close(); process.exit(0);

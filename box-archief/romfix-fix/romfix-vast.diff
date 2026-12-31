@@ -1,0 +1,127 @@
+diff --git a/app.js b/app.js
+index 933b770..5021896 100644
+--- a/app.js
++++ b/app.js
+@@ -3044,2 +3044,4 @@
+     const fundMat = r.fundMateriaal ? "Materiaal: " + r.fundMateriaal + " · " : "";
++    /* Vast: de ingevoerde stijfheid staat apart; de kopwaarden hierboven zijn de berekende pakketstijfheid. */
++    const vastIn = isFunderingVast() ? "ingevoerd " + eInFundering() + " MPa (Vast) · " : "";
+     const pct = stijfheidPercentages();
+@@ -3054,2 +3056,3 @@
+             fundMat +
++            vastIn +
+             "Gewapend → ongewapend · " +
+@@ -3062,3 +3065,3 @@
+           value: ongM.fund + " MPa",
+-          sub: fundMat + "Geen wapening op deze laag",
++          sub: fundMat + vastIn + "Geen wapening op deze laag",
+         };
+@@ -3273,2 +3276,7 @@
+ 
++  /** Vast: bij de lagen onder de fundering staat de ongewapende waarde = het ingevoerde materiaal. */
++  function vastOngNoot() {
++    return isFunderingVast() ? " · ong. = ingevoerd" : "";
++  }
++
+   /** W = ongewapende stijfheid uit de rekenketen, hetzelfde getal als in het ongewapende profiel. */
+@@ -3276,3 +3284,4 @@
+     const eIn = eInFundering();
+-    if (isFunderingVast()) return eIn;
++    /* Vast: In blijft het ingevoerde materiaal, W is de berekende ongewapende pakketstijfheid (D13 uit het werkboek). */
++    if (isFunderingVast()) return Number(calcAt(false, wapeningOgv).output.D13) || eIn;
+     const f = fundMeta(false);
+@@ -3297,3 +3306,3 @@
+       (vast
+-        ? "Vast: In en W zijn gelijk — het programma rekent met de ingevulde ongewapende stijfheid."
++        ? "Vast: In is de ingevulde stijfheid van het materiaal en rekent per laag mee. W is de berekende ongewapende stijfheid van de fundering als geheel; gewapend volgt uit dezelfde laagregels."
+         : "Vrij: W volgt uit laagdikte en stijfheid van de ondergrond; alleen voor ongebonden materialen.") +
+@@ -5591,3 +5600,4 @@
+               ? (wapeningTypeById(effectiveDrukTypeId(!!wapeningFund)) || {}).product || "E'Grid"
+-              : "ongewapend"),
++              : "ongewapend") +
++            vastOngNoot(),
+           dikte: String(f.drukBasis) + (f.oh > 0 ? " + overhoogte " + f.oh + " ongewapend" : ""),
+@@ -5609,3 +5619,4 @@
+               ? (wapeningTypeById(lichtWapeningTypeId()) || {}).product || "R'Cel"
+-              : "ongewapend"),
++              : "ongewapend") +
++            vastOngNoot(),
+           dikte: String(f.lichtDikte),
+@@ -7528,3 +7539,3 @@
+       tableRows.push([
+-        "    Druklaag · " + (materiaalKeuze.eDruklaag || "druklaag") + " · " + drukNaam,
++        "    Druklaag · " + (materiaalKeuze.eDruklaag || "druklaag") + " · " + drukNaam + vastOngNoot(),
+         fmtMm(f.drukBasis),
+@@ -7536,3 +7547,3 @@
+       tableRows.push([
+-        "    " + ((lichtMat && lichtMat.label) || "Licht") + " · " + lichtNaam,
++        "    " + ((lichtMat && lichtMat.label) || "Licht") + " · " + lichtNaam + vastOngNoot(),
+         fmtMm(f.lichtDikte),
+@@ -7630,3 +7641,3 @@
+       isFunderingVast()
+-        ? "Vast — In = W, SIF doet niet mee"
++        ? "Vast — In = ingevoerd materiaal, W = berekende pakketstijfheid"
+         : "Vrij — W volgt uit laagdikte en ondergrond",
+diff --git a/excel-exact.js b/excel-exact.js
+index 03e7d70..a9a48a1 100644
+--- a/excel-exact.js
++++ b/excel-exact.js
+@@ -352,4 +352,30 @@ function computeRomfixWerkboek(inp) {
+ 
+-  let D13 = isVastF13(F13) ? C13 : s.G46;
+-  let E13 = isVastF13(F13) ? Math.max(D13, s.E25) : s.E25;
++  /*
++   * Modus Vast (o.a. menggranulaat, zelfbindend): C13 is de ingevoerde stijfheid van het
++   * druklaag-/funderingsmateriaal, geen stijfheid van het pakket. De kopwaarden zijn de
++   * berekende pakketstijfheid: ongewapend (zelfde invoer zonder SIF/R'Cel) en gewapend (s.E25).
++   * Het ingevoerde getal staat apart in output.eIngevoerd. Vrij blijft ongewijzigd.
++   */
++  const vastF13 = isVastF13(F13);
++  let D13 = s.G46;
++  let E13 = s.E25;
++  let vastOngewapendE25 = null;
++  if (vastF13) {
++    if (inp._vastOngewapend) {
++      vastOngewapendE25 = s.E25;
++    } else {
++      const ong = computeRomfixWerkboek(
++        Object.assign({}, inp, {
++          B19: 0,
++          sifLicht: 0,
++          mifLicht: 0,
++          lichtWapMm: 0,
++          gridInZandFund: false,
++          _vastOngewapend: true,
++        })
++      );
++      vastOngewapendE25 = ong.state.E25;
++    }
++    D13 = vastOngewapendE25;
++  }
+   const D14 = s.F46;
+@@ -396,3 +422,3 @@ function computeRomfixWerkboek(inp) {
+     sheet,
+-    output: { D13, E13, D14, E14, C19, C20 },
++    output: { D13, E13, D14, E14, C19, C20, eIngevoerd: C13 },
+   };
+diff --git a/i18n.js b/i18n.js
+index 1527fd7..a3342a9 100644
+--- a/i18n.js
++++ b/i18n.js
+@@ -265,2 +265,4 @@
+     "Vast — In = W, SIF doet niet mee": "Fixed — In = W, SIF is not used",
++    "Vast — In = ingevoerd materiaal, W = berekende pakketstijfheid": "Fixed — In = entered material, W = calculated package stiffness",
++    " · ong. = ingevoerd": " · unreinf. = entered",
+     "Vrij — W volgt uit laagdikte en ondergrond": "Free — W follows from layer thickness and subgrade",
+@@ -268,2 +270,4 @@
+       "Fixed: In and W are equal — the tool uses the entered unreinforced stiffness.",
++    "Vast: In is de ingevulde stijfheid van het materiaal en rekent per laag mee. W is de berekende ongewapende stijfheid van de fundering als geheel; gewapend volgt uit dezelfde laagregels.":
++      "Fixed: In is the entered stiffness of the material and is used per layer. W is the calculated unreinforced stiffness of the foundation as a whole; reinforced follows from the same layer rules.",
+     "Vrij: W volgt uit laagdikte en stijfheid van de ondergrond; alleen voor ongebonden materialen.":
+@@ -744,4 +748,6 @@
+     "Vast — In = W, SIF doet niet mee": "Fast — In = W, SIF indgår ikke",
++    "Vast — In = ingevoerd materiaal, W = berekende pakketstijfheid": "Fast — In = indtastet materiale, W = beregnet pakkestivhed",
+     "Vrij — W volgt uit laagdikte en ondergrond": "Fri — W følger af lagtykkelse og underbund",
+     "Vast: In en W zijn gelijk — het programma rekent met de ingevulde ongewapende stijfheid.": "Fast: In og W er ens — programmet bruger den indtastede uarmerede stivhed.",
++    "Vast: In is de ingevulde stijfheid van het materiaal en rekent per laag mee. W is de berekende ongewapende stijfheid van de fundering als geheel; gewapend volgt uit dezelfde laagregels.": "Fast: In er materialets indtastede stivhed og bruges pr. lag. W er den beregnede uarmerede stivhed af fundamentet som helhed; armeret følger af de samme lagregler.",
+     "Vrij: W volgt uit laagdikte en stijfheid van de ondergrond; alleen voor ongebonden materialen.": "Fri: W følger af lagtykkelse og underbundens stivhed; kun for ubundne materialer.",

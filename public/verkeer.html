@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Romfix — bezoekers</title>
+  <style>
+    :root {
+      --navy: #1b2a4a;
+      --green: #78b600;
+      --orange: #f59e0b;
+      --blue: #3d7ea6;
+      --bg: #e7edf3;
+      --card: #fff;
+      --muted: #5c6b82;
+      --ink: #142033;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, sans-serif;
+      background:
+        radial-gradient(1000px 320px at 0% -10%, rgba(120, 182, 0, 0.2), transparent 55%),
+        var(--bg);
+      color: var(--ink);
+    }
+    a { color: inherit; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 1.2rem 1rem 3rem; }
+    .merk { margin: 0; letter-spacing: 0.16em; text-transform: uppercase; font-size: 0.72rem; color: var(--green); font-weight: 750; }
+    h1 { margin: 0.1rem 0 0; font-size: 2rem; letter-spacing: -0.04em; color: var(--navy); }
+    .sub { margin: 0.35rem 0 0; color: var(--muted); max-width: 38rem; }
+    .gate {
+      max-width: 26rem;
+      margin: 10vh auto;
+      background: var(--card);
+      border-radius: 22px;
+      padding: 1.7rem 1.5rem 1.4rem;
+      box-shadow: 0 24px 60px rgba(27, 42, 74, 0.1);
+    }
+    .weg { display: flex; gap: 0.45rem; margin: 1rem 0 0.2rem; }
+    .weg i { height: 8px; flex: 1; border-radius: 99px; background: #d7e2ee; }
+    .weg i:nth-child(1) { background: var(--navy); }
+    .weg i:nth-child(2) { background: var(--blue); }
+    .weg i:nth-child(3) { background: var(--orange); }
+    .weg i:nth-child(4) { background: var(--green); }
+    form { display: flex; gap: 0.5rem; margin-top: 1rem; }
+    input, button { font: inherit; min-height: 48px; border-radius: 12px; }
+    input { flex: 1; border: 1px solid #d5deea; padding: 0 0.85rem; background: #f8fafc; }
+    button { border: 0; background: var(--navy); color: #fff; padding: 0 1.05rem; font-weight: 700; cursor: pointer; }
+    .err { color: #b45309; min-height: 1.2rem; }
+    .top { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-end; margin-bottom: 0.9rem; }
+    .top a { color: var(--navy); font-weight: 650; }
+    .stage {
+      display: grid;
+      grid-template-columns: 1.35fr 0.85fr;
+      gap: 0.8rem;
+    }
+    .paneel {
+      background: var(--navy);
+      color: #fff;
+      border-radius: 22px;
+      padding: 1.05rem 1.1rem 0.9rem;
+      min-height: 230px;
+    }
+    .paneel h2, .wit h2 { margin: 0; font-size: 0.95rem; font-weight: 700; }
+    .paneel .kop, .wit .kop { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6rem; }
+    .groot { font-size: 2.4rem; letter-spacing: -0.05em; font-weight: 750; line-height: 1; }
+    .zacht { color: #b7c3d4; font-size: 0.82rem; }
+    .uren { display: grid; grid-template-columns: repeat(24, 1fr); align-items: end; gap: 3px; height: 108px; margin-top: 0.85rem; }
+    .uur { display: flex; flex-direction: column; justify-content: flex-end; height: 100%; }
+    .uur b {
+      display: block;
+      width: 100%;
+      border-radius: 4px 4px 2px 2px;
+      background: #8fbf3a;
+      min-height: 4px;
+    }
+    .uur.nu b { background: var(--orange); }
+    .uur span { display: block; margin-top: 0.28rem; font-size: 0.62rem; color: #8ea0b8; text-align: center; height: 0.8rem; }
+    .wit {
+      background: var(--card);
+      border-radius: 22px;
+      padding: 1rem 1rem 0.85rem;
+      box-shadow: 0 14px 36px rgba(27, 42, 74, 0.06);
+    }
+    .mix { display: grid; grid-template-columns: 132px 1fr; gap: 0.7rem; align-items: center; min-height: 168px; }
+    .donut { width: 132px; height: 132px; }
+    .legenda { display: grid; gap: 0.32rem; font-size: 0.82rem; }
+    .legenda div { display: flex; align-items: center; gap: 0.4rem; }
+    .sw { width: 0.7rem; height: 0.7rem; border-radius: 99px; }
+    .trechter { display: grid; gap: 0.45rem; margin-top: 0.8rem; }
+    .rij { display: grid; grid-template-columns: 9.2rem 1fr; gap: 0.55rem; align-items: center; }
+    .rij span { font-size: 0.84rem; color: var(--muted); }
+    .baan {
+      height: 34px;
+      border-radius: 10px;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      padding: 0 0.7rem;
+      font-weight: 750;
+      min-width: 2.4rem;
+    }
+    .tools { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; margin: 0.95rem 0 0.55rem; }
+    .chip, .ghost {
+      border: 1px solid #d5deea;
+      background: #fff;
+      color: var(--navy);
+      min-height: 38px;
+      border-radius: 999px;
+      padding: 0 0.9rem;
+    }
+    .chip.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+    .ghost { margin-left: auto; }
+    .cards { display: grid; gap: 0.75rem; }
+    .kaart {
+      background: var(--card);
+      border-radius: 22px;
+      padding: 0.95rem 1rem 0.85rem;
+      box-shadow: 0 14px 36px rgba(27, 42, 74, 0.06);
+    }
+    .wie { display: flex; gap: 0.75rem; align-items: center; }
+    .avatar {
+      width: 48px;
+      height: 48px;
+      border-radius: 16px;
+      display: grid;
+      place-items: center;
+      background: var(--navy);
+      color: #fff;
+      font-weight: 750;
+      flex: none;
+    }
+    .avatar.aan { background: var(--green); color: #14240a; }
+    .wie h3 { margin: 0; font-size: 1.15rem; }
+    .meta { margin: 0.12rem 0 0; color: var(--muted); font-size: 0.84rem; display: flex; flex-wrap: wrap; gap: 0.35rem 0.7rem; align-items: center; }
+    .ico { width: 16px; height: 16px; vertical-align: -3px; }
+    .route {
+      display: flex;
+      gap: 0;
+      overflow-x: auto;
+      margin-top: 0.85rem;
+      padding-bottom: 0.15rem;
+    }
+    .stop { position: relative; flex: 0 0 7.2rem; text-align: center; width: 7.2rem; }
+    .stop::after {
+      content: "";
+      position: absolute;
+      top: 11px;
+      left: 50%;
+      width: 100%;
+      height: 3px;
+      background: #d5e0ea;
+    }
+    .stop:last-child::after { display: none; }
+    .dot {
+      width: 24px;
+      height: 24px;
+      margin: 0 auto;
+      border-radius: 50%;
+      position: relative;
+      z-index: 1;
+      box-shadow: 0 0 0 4px #fff;
+    }
+    .stop em {
+      display: block;
+      margin-top: 0.4rem;
+      font-style: normal;
+      font-size: 0.75rem;
+      color: var(--muted);
+      line-height: 1.25;
+    }
+    .ticket {
+      margin-top: 0.85rem;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 0.4rem 1rem;
+      align-items: center;
+      background: linear-gradient(90deg, rgba(120, 182, 0, 0.16), rgba(120, 182, 0, 0.05));
+      border-radius: 16px;
+      padding: 0.75rem 0.9rem;
+      border: 1px dashed rgba(120, 182, 0, 0.7);
+    }
+    .ticket strong { display: block; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: #4d7300; }
+    .ticket p { margin: 0.15rem 0 0; }
+    .mm { text-align: right; font-size: 1.7rem; font-weight: 780; letter-spacing: -0.04em; color: var(--navy); line-height: 1; }
+    .mm small { display: block; font-size: 0.72rem; font-weight: 650; color: var(--muted); letter-spacing: 0; }
+    .leeg {
+      background: var(--card);
+      border-radius: 22px;
+      padding: 1.4rem 1rem;
+      color: var(--muted);
+      text-align: center;
+    }
+    @media (max-width: 800px) {
+      .stage { grid-template-columns: 1fr; }
+      .rij { grid-template-columns: 7.2rem 1fr; }
+      .ghost { margin-left: 0; }
+      h1 { font-size: 1.6rem; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="gate" id="gate">
+      <p class="merk">Romfix</p>
+      <h1>Bezoekers</h1>
+      <div class="weg" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <p class="sub">Zelfde wachtwoord als expert. Je ziet de dag, de route en of er een aanvraag uit komt.</p>
+      <form id="in">
+        <input id="wachtwoord" type="password" autocomplete="current-password" placeholder="Wachtwoord" aria-label="Wachtwoord" />
+        <button type="submit">Open</button>
+      </form>
+      <p id="fout" class="err" hidden>Onjuist wachtwoord.</p>
+    </section>
+    <section id="scherm" hidden>
+      <header class="top">
+        <div>
+          <p class="merk">Romfix</p>
+          <h1>Bezoekers</h1>
+          <p class="sub">De dag, wat mensen doen, en de aanvraag als die er komt. <a href="beheer.html">De platte lijst</a></p>
+        </div>
+      </header>
+      <div id="bord"></div>
+      <div class="tools">
+        <button type="button" class="chip on" data-filter="alles">Alles</button>
+        <button type="button" class="chip" data-filter="vandaag">Vandaag</button>
+        <button type="button" class="chip" data-filter="aanvraag">Met aanvraag</button>
+        <button type="button" class="ghost" id="ververs">Ververs</button>
+      </div>
+      <div class="cards" id="cards"></div>
+    </section>
+  </main>
+  <script>
+    var wachtwoord = "";
+    var filter = "alles";
+    var laatst = null;
+    var STAP = {
+      bezoek: "Binnen",
+      laag: "Laag",
+      wapening: "Wapening",
+      taal: "Taal",
+      deel: "Deellink",
+      pdf: "Pdf",
+      print: "Print",
+      mail: "Mail",
+      expert: "Expert"
+    };
+    var KLEUR = {
+      bezoek: "#1b2a4a",
+      laag: "#3d7ea6",
+      wapening: "#78b600",
+      taal: "#8aa0b8",
+      deel: "#f59e0b",
+      pdf: "#4d7300",
+      print: "#4d7300",
+      mail: "#c45c26",
+      expert: "#2f6b4f"
+    };
+    var LAAG = {
+      grond: "ondergrond",
+      ogv: "verbetering",
+      fund: "fundering",
+      boven: "bovenbouw",
+      "fund-licht": "lichte fundering",
+      "fund-druk": "druklaag",
+      onder: "onderconstructie"
+    };
+    var NS = "http://www.w3.org/2000/svg";
+
+    function el(tag, cls, text) {
+      var node = document.createElement(tag);
+      if (cls) node.className = cls;
+      if (text != null) node.textContent = text;
+      return node;
+    }
+    function svg(tag, attrs) {
+      var node = document.createElementNS(NS, tag);
+      Object.keys(attrs || {}).forEach(function (key) { node.setAttribute(key, attrs[key]); });
+      return node;
+    }
+    function uur(iso) {
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return "";
+      return new Intl.DateTimeFormat("nl-NL", {
+        timeZone: "Europe/Amsterdam",
+        hour: "2-digit",
+        minute: "2-digit"
+      }).format(d);
+    }
+    function dag(iso) {
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return "";
+      return new Intl.DateTimeFormat("nl-NL", {
+        timeZone: "Europe/Amsterdam",
+        day: "numeric",
+        month: "short"
+      }).format(d);
+    }
+    function dagSleutel(iso) {
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return "";
+      return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Europe/Amsterdam",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).format(d);
+    }
+    function uurNr(iso) {
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return -1;
+      var deel = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Europe/Amsterdam",
+        hour: "2-digit",
+        hourCycle: "h23"
+      }).formatToParts(d).filter(function (p) { return p.type === "hour"; })[0];
+      var n = deel ? Number(deel.value) : -1;
+      return n === 24 ? 0 : n;
+    }
+    function detailTekst(name, detail) {
+      if (!detail) return "";
+      if (name === "laag") return LAAG[detail] || detail;
+      if (name === "wapening") {
+        return detail
+          .replace("fund-druk", "druklaag")
+          .replace("fund", "fundering")
+          .replace("ogv", "verbetering");
+      }
+      return detail;
+    }
+    function warm(name) {
+      return name === "pdf" || name === "print" || name === "mail" || name === "expert";
+    }
+    function icoon(soort) {
+      var fig = svg("svg", { class: "ico", viewBox: "0 0 16 16", "aria-hidden": "true" });
+      if (soort === "telefoon") {
+        fig.appendChild(svg("rect", { x: "4", y: "1.5", width: "8", height: "13", rx: "1.6", fill: "none", stroke: "currentColor", "stroke-width": "1.4" }));
+      } else {
+        fig.appendChild(svg("rect", { x: "1.5", y: "2.5", width: "13", height: "8.5", rx: "1.2", fill: "none", stroke: "currentColor", "stroke-width": "1.4" }));
+        fig.appendChild(svg("path", { d: "M5 13.5h6", fill: "none", stroke: "currentColor", "stroke-width": "1.4", "stroke-linecap": "round" }));
+      }
+      return fig;
+    }
+    function donut(rows) {
+      var wrap = svg("svg", { class: "donut", viewBox: "0 0 120 120" });
+      var totaal = rows.reduce(function (s, row) { return s + row.n; }, 0);
+      var omtrek = 2 * Math.PI * 42;
+      if (!totaal) {
+        wrap.appendChild(svg("circle", { cx: "60", cy: "60", r: "42", fill: "none", stroke: "#e6edf4", "stroke-width": "14" }));
+      }
+      var verschuiving = 0;
+      rows.forEach(function (row) {
+        var lengte = (row.n / totaal) * omtrek;
+        wrap.appendChild(svg("circle", {
+          cx: "60",
+          cy: "60",
+          r: "42",
+          fill: "none",
+          stroke: KLEUR[row.name] || "#1b2a4a",
+          "stroke-width": "14",
+          "stroke-dasharray": lengte + " " + (omtrek - lengte),
+          "stroke-dashoffset": String(-verschuiving),
+          transform: "rotate(-90 60 60)"
+        }));
+        verschuiving += lengte;
+      });
+      var midden = svg("text", { x: "60", y: "56", "text-anchor": "middle", "font-size": "22", "font-weight": "750", fill: "#1b2a4a" });
+      midden.textContent = String(totaal);
+      var ond = svg("text", { x: "60", y: "74", "text-anchor": "middle", "font-size": "10", fill: "#5c6b82" });
+      ond.textContent = "vandaag";
+      wrap.appendChild(midden);
+      wrap.appendChild(ond);
+      return wrap;
+    }
+    function tekenBord(data) {
+      var bord = document.getElementById("bord");
+      bord.innerHTML = "";
+      var stage = el("div", "stage");
+      var links = el("section", "paneel");
+      var nu = uurNr(new Date().toISOString());
+      var uren = [];
+      for (var i = 0; i < 24; i++) uren[i] = 0;
+      (data.cards || []).forEach(function (card) {
+        (card.steps || []).forEach(function (step) {
+          if (dagSleutel(step.at) !== data.today) return;
+          var h = uurNr(step.at);
+          if (h >= 0) uren[h] += 1;
+        });
+        if (!(card.steps || []).length && dagSleutel(card.at) === data.today) {
+          var h2 = uurNr(card.at);
+          if (h2 >= 0) uren[h2] += 1;
+        }
+      });
+      var top = 1;
+      uren.forEach(function (n) { if (n > top) top = n; });
+      var kop = el("div", "kop");
+      var titel = el("div");
+      titel.appendChild(el("h2", "", "Vandaag"));
+      titel.appendChild(el("div", "groot", String((data.counts && data.counts.vandaag) || 0)));
+      titel.appendChild(el("div", "zacht", "binnenkomsten"));
+      kop.appendChild(titel);
+      kop.appendChild(el("div", "zacht", String((data.counts && data.counts.bezoekers) || 0) + " bezoekers in het log"));
+      links.appendChild(kop);
+      var strook = el("div", "uren");
+      uren.forEach(function (n, uurIndex) {
+        var kolom = el("div", "uur" + (uurIndex === nu ? " nu" : ""));
+        var staaf = document.createElement("b");
+        staaf.style.height = Math.max(4, Math.round((n / top) * 86)) + "px";
+        if (!n) staaf.style.opacity = "0.35";
+        kolom.appendChild(staaf);
+        kolom.appendChild(el("span", "", uurIndex % 3 === 0 ? String(uurIndex) : ""));
+        strook.appendChild(kolom);
+      });
+      links.appendChild(strook);
+      links.appendChild(el("div", "zacht", "Stappen per uur. Oranje is dit uur."));
+      stage.appendChild(links);
+
+      var rechts = el("section", "wit");
+      var mixKop = el("div", "kop");
+      mixKop.appendChild(el("h2", "", "Wat ze doen"));
+      rechts.appendChild(mixKop);
+      var mix = el("div", "mix");
+      var daden = data.daden || [];
+      mix.appendChild(donut(daden));
+      var leg = el("div", "legenda");
+      if (!daden.length) leg.appendChild(el("div", "", "Nog geen stappen vandaag."));
+      daden.slice(0, 6).forEach(function (row) {
+        var regel = el("div");
+        var stip = el("i", "sw");
+        stip.style.background = KLEUR[row.name] || "#1b2a4a";
+        regel.appendChild(stip);
+        regel.appendChild(el("span", "", (STAP[row.name] || row.name) + " " + row.n));
+        leg.appendChild(regel);
+      });
+      mix.appendChild(leg);
+      rechts.appendChild(mix);
+      stage.appendChild(rechts);
+      bord.appendChild(stage);
+
+      var lagen = 0;
+      (data.cards || []).forEach(function (card) {
+        if ((card.steps || []).some(function (step) { return step.name === "laag"; })) lagen += 1;
+      });
+      var treden = [
+        { label: "Binnen", n: (data.counts && data.counts.bezoeken) || 0, kleur: "#1b2a4a" },
+        { label: "Raakte een laag", n: lagen, kleur: "#3d7ea6" },
+        { label: "Aanvraag", n: (data.counts && data.counts.aanvragen) || 0, kleur: "#78b600" }
+      ];
+      var max = 1;
+      treden.forEach(function (trede) { if (trede.n > max) max = trede.n; });
+      var blok = el("section", "wit");
+      blok.style.marginTop = "0.8rem";
+      blok.appendChild(el("h2", "", "Van bezoek naar aanvraag, in het hele log"));
+      var funnel = el("div", "trechter");
+      treden.forEach(function (trede) {
+        var rij = el("div", "rij");
+        rij.appendChild(el("span", "", trede.label));
+        var baan = el("div", "baan", String(trede.n));
+        baan.style.width = Math.max(18, Math.round((trede.n / max) * 100)) + "%";
+        baan.style.background = trede.kleur;
+        rij.appendChild(baan);
+        funnel.appendChild(rij);
+      });
+      blok.appendChild(funnel);
+      bord.appendChild(blok);
+    }
+    function pdfLink(lead) {
+      var a = document.createElement("a");
+      a.href = "#";
+      a.textContent = "open de pdf";
+      a.addEventListener("click", function (ev) {
+        ev.preventDefault();
+        fetch("/api/lead-pdf", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password: wachtwoord, id: lead.id })
+        }).then(function (res) {
+          if (!res.ok) throw new Error("pdf");
+          return res.blob();
+        }).then(function (blob) {
+          window.open(URL.createObjectURL(blob), "_blank");
+        }).catch(function () {});
+      });
+      return a;
+    }
+    function ticket(lead, titel) {
+      var box = el("div", "ticket");
+      var tekst = el("div");
+      tekst.appendChild(el("strong", "", STAP[lead.kind] || lead.kind || "Aanvraag"));
+      var naam = lead.name || "";
+      var bits = [];
+      if (naam && naam !== titel) bits.push(naam);
+      if (lead.project) bits.push(lead.project);
+      if (lead.location) bits.push(lead.location);
+      var s = lead.summary || {};
+      if (s.titel) bits.push(s.titel);
+      tekst.appendChild(el("p", "", bits.join(" · ") || "Zonder project"));
+      var extra = [];
+      if (lead.phone) extra.push(lead.phone);
+      if (lead.email) extra.push(lead.email);
+      if (extra.length) tekst.appendChild(el("p", "", extra.join(" · ")));
+      if (lead.hasPdf) {
+        var p = el("p");
+        p.appendChild(pdfLink(lead));
+        tekst.appendChild(p);
+      }
+      box.appendChild(tekst);
+      var maat = el("div", "mm");
+      if (s.pakketMm) {
+        maat.appendChild(document.createTextNode(String(s.pakketMm)));
+        maat.appendChild(el("small", "", "mm pakket"));
+      } else {
+        maat.appendChild(el("small", "", lead.contact ? "contact" : "anoniem"));
+      }
+      box.appendChild(maat);
+      return box;
+    }
+    function kaart(card, today) {
+      var node = el("article", "kaart");
+      var leads = card.leads || [];
+      var naam = "";
+      leads.forEach(function (lead) { if (!naam && lead.name) naam = lead.name; });
+      var titel = naam || "Bezoeker";
+      var wie = el("div", "wie");
+      var avatar = el("div", "avatar" + (leads.length ? " aan" : ""), titel.slice(0, 1).toUpperCase());
+      wie.appendChild(avatar);
+      var kolom = el("div");
+      var head = el("div", "kop");
+      head.appendChild(el("h3", "", titel));
+      var wanneer = dag(card.at) + " " + uur(card.at);
+      if (card.last && uur(card.last) !== uur(card.at)) wanneer += " – " + uur(card.last);
+      head.appendChild(el("span", "meta", wanneer));
+      kolom.appendChild(head);
+      var meta = el("p", "meta");
+      if (card.device) {
+        var device = el("span");
+        device.appendChild(icoon(card.device));
+        device.appendChild(document.createTextNode(" " + card.device));
+        meta.appendChild(device);
+      }
+      if (card.lang) meta.appendChild(el("span", "", card.lang));
+      if (card.ref) meta.appendChild(el("span", "", "via " + card.ref));
+      if (dagSleutel(card.last || card.at) === today) meta.appendChild(el("span", "", "vandaag"));
+      if (meta.childNodes.length) kolom.appendChild(meta);
+      wie.appendChild(kolom);
+      node.appendChild(wie);
+      var stappen = card.steps || [];
+      if (stappen.length) {
+        var route = el("div", "route");
+        stappen.forEach(function (step) {
+          var stop = el("div", "stop");
+          var dot = el("i", "dot");
+          dot.style.background = KLEUR[step.name] || "#1b2a4a";
+          stop.appendChild(dot);
+          var label = STAP[step.name] || step.name;
+          var extra = warm(step.name) ? "" : detailTekst(step.name, step.detail);
+          var regel = label + (extra ? " " + extra : "");
+          if (step.n > 1) regel += " ×" + step.n;
+          stop.appendChild(el("em", "", regel));
+          route.appendChild(stop);
+        });
+        node.appendChild(route);
+      }
+      leads.forEach(function (lead) { node.appendChild(ticket(lead, titel)); });
+      return node;
+    }
+    function zichtbaar(card, today) {
+      if (filter === "vandaag") return dagSleutel(card.last || card.at) === today;
+      if (filter === "aanvraag") return (card.leads || []).length > 0;
+      return true;
+    }
+    function teken(data) {
+      laatst = data;
+      tekenBord(data);
+      var box = document.getElementById("cards");
+      box.innerHTML = "";
+      var cards = (data.cards || []).filter(function (card) { return zichtbaar(card, data.today); });
+      if (!cards.length) {
+        box.appendChild(el("p", "leeg", "Nog niets in deze selectie. Een bezoek verschijnt vanzelf zodra iemand de rekentool opent."));
+        return;
+      }
+      cards.forEach(function (card) { box.appendChild(kaart(card, data.today)); });
+    }
+    function laad() {
+      var fout = document.getElementById("fout");
+      fout.hidden = true;
+      return fetch("/api/verkeer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: wachtwoord })
+      }).then(function (res) {
+        if (res.status === 401) throw new Error("auth");
+        if (!res.ok) throw new Error("down");
+        return res.json();
+      }).then(function (data) {
+        document.getElementById("gate").hidden = true;
+        document.getElementById("scherm").hidden = false;
+        teken(data);
+      }).catch(function (err) {
+        fout.textContent = err && err.message === "down" ? "Het overzicht is hier niet bereikbaar." : "Onjuist wachtwoord.";
+        fout.hidden = false;
+      });
+    }
+    document.getElementById("in").addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      wachtwoord = document.getElementById("wachtwoord").value;
+      laad();
+    });
+    document.getElementById("ververs").addEventListener("click", laad);
+    document.querySelectorAll(".chip").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        filter = btn.getAttribute("data-filter");
+        document.querySelectorAll(".chip").forEach(function (other) {
+          other.classList.toggle("on", other === btn);
+        });
+        if (laatst) teken(laatst);
+      });
+    });
+    document.getElementById("wachtwoord").focus();
+  </script>
+</body>
+</html>

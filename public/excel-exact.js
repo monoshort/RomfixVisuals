@@ -82,8 +82,17 @@ function computeRomfixWerkboek(inp) {
   const lichtMm = Math.max(0, Math.min(B13, Number(inp.B13Licht) || 0));
   const eLicht = lichtMm > 0 ? Number(inp.C13Licht) || C13 : C13;
   const fundDrukMm = Math.max(0, B13 - lichtMm);
-  /** BIMS/schuimglas: SIF 10 op de lichte laag; druklaag gebruikt D19 (geogrid). */
+  /** BIMS/schuimglas: SIF van R'Cel op de lichte laag; druklaag gebruikt D19 (geogrid). */
   const sifLicht = lichtMm > 0 ? Number(inp.sifLicht) || 0 : 0;
+  const lichtWapMm =
+    lichtMm > 0
+      ? inp.lichtWapMm != null && inp.lichtWapMm !== ""
+        ? Math.max(0, Math.min(lichtMm, Number(inp.lichtWapMm)))
+        : sifLicht > 0
+          ? lichtMm
+          : 0
+      : 0;
+  const lichtOngMm = Math.max(0, lichtMm - lichtWapMm);
   const mifLicht =
     inp.mifLicht != null && inp.mifLicht !== "" ? Number(inp.mifLicht) : mif1;
 
@@ -233,9 +242,14 @@ function computeRomfixWerkboek(inp) {
     s.C25 = isVastF13(F13) ? C13 : s.B25 === 0 ? 0 : s.E46;
 
     s.C27 = s.B27 === 0 ? 0 : s.D46;
-    if (sifLicht > 0 && lichtMm > 0 && s.B27 > 0) {
-      /* SIF op de lichte laag: factor × stijfheid eronder (OGV), niet capped op E-schuimglas (50 MPa). */
-      s.C27 = roundExcel(sifLicht * s.D28);
+    if (sifLicht > 0 && lichtMm > 0 && s.B27 > 0 && lichtWapMm > 0) {
+      /* SIF op het gewapende deel van de lichte laag (R'Cel); vulling daarboven ongebonden. */
+      const eWap = roundExcel(sifLicht * s.D28);
+      if (lichtOngMm > 0) {
+        s.C27 = thennEq2(lichtWapMm, eWap, lichtOngMm, eLicht);
+      } else {
+        s.C27 = eWap;
+      }
     }
 
     s.C28 = s.B28 === 0 ? 0 : s.C46;
@@ -244,6 +258,13 @@ function computeRomfixWerkboek(inp) {
 
     s.C26 =
       s.B26 === 0 ? 0 : roundExcel(Math.min(D19 * s.D27, mif1 * C13));
+    /* Geogrid in zand: geen SIF. De laag blijft de ongewapende Austroads-waarde. */
+    if (inp.gridInZandFund && s.B26 > 0 && lichtMm <= 0) {
+      s.C26 =
+        s.B26 >= B13
+          ? s.G46
+          : austroadsAvg(s.G37 > 0 ? s.G37 : C15, s.B26, C13);
+    }
 
     s.C29 =
       s.B29 === 0
@@ -251,6 +272,9 @@ function computeRomfixWerkboek(inp) {
         : s.B30 === 0
           ? roundExcel(Math.min(D20 * s.C31, mif2 * C14))
           : roundExcel(Math.min(D20 * s.D30, mif2 * C14));
+    if (inp.gridInZandOgv && s.B29 > 0) {
+      s.C29 = s.B29 >= B14 ? s.F46 : austroadsAvg(C15, s.B29, C14);
+    }
 
     s.D30 = s.B30 === 0 ? s.C31 : roundExcel(s.C31 / s.F66);
     s.D29 = s.B29 === 0 ? s.D30 : roundExcel(s.C31 / s.F65);
@@ -326,10 +350,46 @@ function computeRomfixWerkboek(inp) {
     }
   }
 
-  const D13 = isVastF13(F13) ? C13 : s.G46;
-  const E13 = isVastF13(F13) ? Math.max(D13, s.E25) : s.E25;
+  let D13 = isVastF13(F13) ? C13 : s.G46;
+  let E13 = isVastF13(F13) ? Math.max(D13, s.E25) : s.E25;
   const D14 = s.F46;
   const E14 = s.E28;
+
+  /*
+   * Zelfde materiaal in fundering én verbetering is één laag.
+   * Palmer (straal 150 mm) laat 50 mm anders weg, zodat 50+50
+   * niet gelijk is aan 100 mm. Vast-modus en een druklaag blijven apart.
+   */
+  const zelfdeLaag =
+    inp.lagenZelfdeMateriaal &&
+    !inp._geenMerge &&
+    lichtMm <= 0 &&
+    !isVastF13(F13) &&
+    B13 > 0 &&
+    B14 > 0 &&
+    C13 === C14;
+  const beideUit = B19 === 0 && B20 === 0;
+  const beideAan = B19 >= B13 && B20 >= B14 && D19 === D20 && D19 > 0;
+  if (zelfdeLaag && (beideUit || beideAan)) {
+    const merged = computeRomfixWerkboek(
+      Object.assign({}, inp, {
+        B13: B13 + B14,
+        B14: 0,
+        B19: beideAan ? B13 + B14 : 0,
+        B20: 0,
+        D20: 0,
+        lagenZelfdeMateriaal: false,
+        _geenMerge: true,
+      })
+    );
+    D13 = merged.output.D13;
+    E13 = merged.output.E13;
+    s.G46 = merged.state.G46;
+    s.C25 = merged.state.C25;
+    s.C26 = merged.state.C26;
+    s.D51 = merged.state.D51;
+    s.E25 = merged.state.E25;
+  }
 
   return {
     state: s,

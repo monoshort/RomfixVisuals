@@ -75,6 +75,41 @@ ok(
 );
 ok("gewapend E13 > ongewapend pad", lichtOn.output.E13 >= lichtOn.output.D13, "E13=" + lichtOn.output.E13 + " D13=" + lichtOn.output.D13);
 
+const lichtCel100 = computeRomfixWerkboek(
+  base({
+    B19: 300,
+    D19: 5,
+    E19: 2.8,
+    B13Licht: 300,
+    C13Licht: 50,
+    sifLicht: 7.6,
+    mifLicht: 4.5,
+    lichtWapMm: 250,
+  })
+);
+const lichtCelVol = computeRomfixWerkboek(
+  base({
+    B19: 300,
+    D19: 5,
+    E19: 2.8,
+    B13Licht: 300,
+    C13Licht: 50,
+    sifLicht: 7.6,
+    mifLicht: 4.5,
+    lichtWapMm: 300,
+  })
+);
+ok(
+  "R'Cel 100 + 200 vulling: C27 lager dan volle SIF (50 mm ongebonden)",
+  lichtCel100.state.C27 < lichtCelVol.state.C27,
+  "deels=" + lichtCel100.state.C27 + " vol=" + lichtCelVol.state.C27
+);
+ok(
+  "volle R'Cel: C27 ≈ 7,6 × D28",
+  Math.abs(lichtCelVol.state.C27 - 7.6 * lichtCelVol.state.D28) <= 15,
+  "C27=" + lichtCelVol.state.C27 + " D28=" + lichtCelVol.state.D28
+);
+
 console.log(
   JSON.stringify(
     {

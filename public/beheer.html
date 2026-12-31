@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Romfix — aanvragen</title>
+  <style>
+    body { font-family: Inter, system-ui, sans-serif; margin: 0; background: #f4f6f8; color: #1b2a4a; }
+    main { max-width: 960px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+    h1 { font-size: 1.35rem; margin: 0 0 0.35rem; }
+    h2 { font-size: 1.05rem; margin: 1.4rem 0 0.4rem; }
+    p { color: #52607a; }
+    form { display: flex; gap: 0.5rem; margin: 1rem 0; }
+    input, button { font: inherit; min-height: 44px; border-radius: 8px; }
+    input { flex: 1; border: 1px solid #d5dbe3; padding: 0 0.7rem; }
+    button { border: 1px solid #1b2a4a; background: #1b2a4a; color: #fff; padding: 0 1rem; font-weight: 600; cursor: pointer; }
+    .err { color: #b45309; }
+    table { width: 100%; border-collapse: collapse; background: #fff; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 0.45rem 0.5rem; border-bottom: 1px solid #e6ebf0; vertical-align: top; }
+    th { background: #1b2a4a; color: #fff; font-weight: 600; }
+    tr.route td { background: #f7f9fb; color: #3d4d68; font-size: 0.82rem; }
+    a { color: #1b2a4a; }
+    .bezoek { background: #fff; border-radius: 10px; padding: 0.7rem 0.8rem; margin: 0.45rem 0; }
+    .bezoek strong { color: #1b2a4a; }
+    .bezoek p { margin: 0.2rem 0; }
+    .mist { color: #b45309; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Aanvragen</h1>
+    <p>Elke pdf en print blijft hier, ook zonder naam. Daaronder staat waar iemand vandaan kwam en wat die aanklikte. <a href="verkeer.html">Het bezoekersscherm</a></p>
+    <form id="in">
+      <input id="wachtwoord" type="password" autocomplete="current-password" placeholder="Wachtwoord" aria-label="Wachtwoord" />
+      <button type="submit">Toon</button>
+    </form>
+    <p id="fout" class="err" hidden>Onjuist wachtwoord.</p>
+    <div id="lijst"></div>
+  </main>
+  <script>
+    var wachtwoord = "";
+    var STAP = {
+      bezoek: "Binnen",
+      laag: "Laag",
+      wapening: "Wapening",
+      taal: "Taal",
+      deel: "Deellink",
+      pdf: "Pdf",
+      print: "Print",
+      mail: "Mail",
+      expert: "Expert"
+    };
+    var LAAG = {
+      grond: "ondergrond",
+      ogv: "verbetering",
+      fund: "fundering",
+      boven: "bovenbouw",
+      "fund-licht": "lichte fundering",
+      "fund-druk": "druklaag",
+      onder: "onderconstructie"
+    };
+    function tekst(v) {
+      return String(v == null ? "" : v);
+    }
+    function uur(iso) {
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return tekst(iso);
+      return new Intl.DateTimeFormat("nl-NL", {
+        timeZone: "Europe/Amsterdam",
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit"
+      }).format(d);
+    }
+    function detailTekst(name, detail) {
+      if (!detail) return "";
+      if (name === "laag") return LAAG[detail] || detail;
+      if (name === "wapening") {
+        return String(detail)
+          .replace("fund-druk", "druklaag")
+          .replace("fund", "fundering")
+          .replace("ogv", "verbetering");
+      }
+      return detail;
+    }
+    function stapTekst(step) {
+      var label = STAP[step.name] || step.name || "";
+      var detail = detailTekst(step.name, step.detail);
+      var keer = step.n > 1 ? " ×" + step.n : "";
+      return (detail ? label + " " + detail : label) + keer;
+    }
+    function routeTekst(card) {
+      if (!card) return "Geen kliks bewaard.";
+      var bits = [];
+      bits.push(card.ref ? "via " + card.ref : "direct");
+      if (card.device) bits.push(card.device);
+      if (card.lang) bits.push(card.lang);
+      var stappen = (card.steps || []).map(stapTekst).filter(Boolean);
+      if (stappen.length) bits.push(stappen.join(" → "));
+      return bits.join(" · ");
+    }
+    function kaartBij(lead, cards) {
+      var gevonden = null;
+      (cards || []).forEach(function (card) {
+        (card.leads || []).forEach(function (row) {
+          if (row.id && row.id === lead.id) gevonden = card;
+        });
+      });
+      return gevonden;
+    }
+    function pdfLink(lead) {
+      var a = document.createElement("a");
+      a.href = "#";
+      a.textContent = "pdf";
+      a.addEventListener("click", function (ev) {
+        ev.preventDefault();
+        fetch("/api/lead-pdf", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password: wachtwoord, id: lead.id })
+        }).then(function (res) {
+          if (!res.ok) throw new Error("pdf");
+          return res.blob();
+        }).then(function (blob) {
+          window.open(URL.createObjectURL(blob), "_blank");
+        }).catch(function () {});
+      });
+      return a;
+    }
+    function rij(lead, card) {
+      var s = lead.summary || {};
+      var tr = document.createElement("tr");
+      [uur(lead.at), lead.kind, lead.contact ? "ja" : "nee", lead.project, lead.location, lead.name, lead.phone, lead.email, s.titel, s.pakketMm, lead.mail].forEach(function (cel) {
+        var td = document.createElement("td");
+        td.textContent = tekst(cel);
+        tr.appendChild(td);
+      });
+      var td = document.createElement("td");
+      if (lead.hasPdf) {
+        td.appendChild(pdfLink(lead));
+      } else if (lead.kind === "pdf" || lead.kind === "print" || lead.kind === "mail") {
+        td.textContent = "niet bewaard";
+        td.className = "mist";
+      }
+      tr.appendChild(td);
+      var route = document.createElement("tr");
+      route.className = "route";
+      var routeTd = document.createElement("td");
+      routeTd.colSpan = 12;
+      routeTd.textContent = routeTekst(card);
+      route.appendChild(routeTd);
+      return [tr, route];
+    }
+    function bezoek(card) {
+      var box = document.createElement("article");
+      box.className = "bezoek";
+      var kop = document.createElement("p");
+      var sterk = document.createElement("strong");
+      sterk.textContent = uur(card.last || card.at);
+      kop.appendChild(sterk);
+      kop.appendChild(document.createTextNode(" · " + (card.ref ? "via " + card.ref : "direct")));
+      if (card.device) kop.appendChild(document.createTextNode(" · " + card.device));
+      if (card.lang) kop.appendChild(document.createTextNode(" · " + card.lang));
+      box.appendChild(kop);
+      var pad = document.createElement("p");
+      var stappen = (card.steps || []).map(stapTekst).filter(Boolean);
+      pad.textContent = stappen.length ? stappen.join(" → ") : "Geen kliks bewaard.";
+      box.appendChild(pad);
+      (card.leads || []).forEach(function (lead) {
+        var p = document.createElement("p");
+        var wie = lead.name || lead.project || (lead.summary && lead.summary.titel) || lead.kind || "aanvraag";
+        p.appendChild(document.createTextNode(wie + " "));
+        if (lead.hasPdf) p.appendChild(pdfLink(lead));
+        else if (lead.kind === "pdf" || lead.kind === "print" || lead.kind === "mail") {
+          var mist = document.createElement("span");
+          mist.className = "mist";
+          mist.textContent = "pdf niet bewaard";
+          p.appendChild(mist);
+        }
+        box.appendChild(p);
+      });
+      return box;
+    }
+    function toon(leads, mail, cards) {
+      var lijst = document.getElementById("lijst");
+      lijst.innerHTML = "";
+      var note = document.createElement("p");
+      note.textContent = mail === "aan"
+        ? "Mail naar Paul staat aan."
+        : "Mail naar Paul staat uit. Een pdf of print wordt hier bewaard, ook zonder contact.";
+      lijst.appendChild(note);
+      var h = document.createElement("h2");
+      h.textContent = "Aanvragen";
+      lijst.appendChild(h);
+      var table = document.createElement("table");
+      var head = document.createElement("tr");
+      ["Tijd", "Soort", "Contact", "Project", "Locatie", "Naam", "Telefoon", "Mail", "Titel", "Pakket mm", "Verzonden", ""].forEach(function (label) {
+        var th = document.createElement("th");
+        th.textContent = label;
+        head.appendChild(th);
+      });
+      table.appendChild(head);
+      leads.forEach(function (lead) {
+        rij(lead, kaartBij(lead, cards)).forEach(function (tr) { table.appendChild(tr); });
+      });
+      lijst.appendChild(table);
+      var h2 = document.createElement("h2");
+      h2.textContent = "Waar ze vandaan komen";
+      lijst.appendChild(h2);
+      var uitleg = document.createElement("p");
+      uitleg.textContent = "Direct betekent dat de browser geen andere site meegaf. De pijl is wat ze daarna aanklikten.";
+      lijst.appendChild(uitleg);
+      if (!cards || !cards.length) {
+        var leeg = document.createElement("p");
+        leeg.textContent = "Nog geen bezoeken.";
+        lijst.appendChild(leeg);
+        return;
+      }
+      cards.slice(0, 40).forEach(function (card) { lijst.appendChild(bezoek(card)); });
+    }
+    function post(url) {
+      return fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: wachtwoord })
+      }).then(function (res) {
+        if (res.status === 401) throw new Error("auth");
+        if (!res.ok) throw new Error("down");
+        return res.json();
+      });
+    }
+    document.getElementById("in").addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      wachtwoord = document.getElementById("wachtwoord").value;
+      var fout = document.getElementById("fout");
+      fout.hidden = true;
+      Promise.all([post("/api/leads"), post("/api/verkeer")]).then(function (pair) {
+        toon((pair[0] && pair[0].leads) || [], pair[0] && pair[0].mail, (pair[1] && pair[1].cards) || []);
+      }).catch(function (err) {
+        fout.textContent = err && err.message === "down" ? "De lijst is hier niet bereikbaar." : "Onjuist wachtwoord.";
+        fout.hidden = false;
+        document.getElementById("lijst").innerHTML = "";
+      });
+    });
+  </script>
+</body>
+</html>
